@@ -49,7 +49,7 @@ function cfDbAdapter(sql) {
 }
 
 /* ---------------- Initialisation de la base (Node + Cloudflare) ---------------- */
-function initDatabase() {
+async function initDatabase() {
   if (!ON_CLOUDFLARE) db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
 /* ---------------- Schéma ---------------- */
 db.exec(`
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   const auditCols = db.prepare("PRAGMA table_info(audit_logs)").all().map(c => c.name);
   if (!auditCols.includes('entry_hash')) db.exec("ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT DEFAULT ''");
 }
-seed();
+await seed();
 // Correction : l'ancien défaut du palier était 1 500 000 pts au lieu de 550 000.
 // Les bases existantes encore sur cette valeur migrent une seule fois (marqueur),
 if (!getSetting('palier_default_v2', '')) { if (String(getSetting('palier_points', '')) === '1500000') setSetting('palier_points', '550000'); setSetting('palier_default_v2', '1'); }
@@ -192,12 +192,29 @@ function freshRefCode() {
   while (db.prepare('SELECT id FROM users WHERE referral_code=?').get(code) && guard++ < 50) code = genRefCode();
   return code;
 }
-/* scrypt versionné : v2 = N=32768 (recommandation 2024+), ancien format salt:hash (N=16384) encore vérifié
-   et migré automatiquement au prochain login réussi (voir /api/auth/login). */
-const hashPw = (pw) => { const s = uid(16); return 'v2$32768$8$1$' + s + '$' + crypto.scryptSync(pw, s, 64, { N: 32768, r: 8, p: 1, maxmem: 67108864 }).toString('hex'); };
-const checkPw = (pw, stored) => {
+/* Hachage des mots de passe, versionné par environnement :
+   - Node : scrypt v2 (N=32768) — ancien format salt:hash (N=16384) encore vérifié et migré au login.
+   - Cloudflare Workers (offre gratuite) : PBKDF2-SHA256 via WebCrypto natif (v3), car le scrypt
+     synchrone dépasse le budget CPU de 10 ms/requête et faisait échouer les connexions (« Erreur interne »). */
+async function pbkdf2Hex(pw, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pw)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(String(salt)), iterations }, key, 256);
+  return Buffer.from(bits).toString('hex');
+}
+const hashPw = async (pw) => {
+  const s = uid(16);
+  if (ON_CLOUDFLARE) return 'v3$100000$' + s + '$' + await pbkdf2Hex(pw, s, 100000);
+  return 'v2$32768$8$1$' + s + '$' + crypto.scryptSync(pw, s, 64, { N: 32768, r: 8, p: 1, maxmem: 67108864 }).toString('hex');
+};
+const checkPw = async (pw, stored) => {
   try {
     const str2 = String(stored || ''); const parts = str2.split('$');
+    if (parts[0] === 'v3' && parts.length === 4) {
+      const expect = Buffer.from(parts[3] || '', 'hex');
+      const got = Buffer.from(await pbkdf2Hex(pw, parts[2], Math.min(200000, Math.max(1, +parts[1] || 100000))), 'hex');
+      return expect.length === got.length && crypto.timingSafeEqual(expect, got);
+    }
+    if (ON_CLOUDFLARE) return false; // scrypt synchrone incompatible avec le CPU Workers gratuit : aucun compte v2 n'existe sur Cloudflare
     let salt, hashHex, opts;
     if (parts[0] === 'v2' && parts.length === 6) { opts = { N: +parts[1] || 32768, r: +parts[2] || 8, p: +parts[3] || 1, maxmem: 67108864 }; salt = parts[4]; hashHex = parts[5]; }
     else { const [ls, lh] = str2.split(':'); salt = ls; hashHex = lh; opts = { N: 16384, r: 8, p: 1, maxmem: 67108864 }; }
@@ -530,7 +547,7 @@ function releaseHeldConversions(userId) {
    - Catégories de missions par défaut : structure du site, modifiable par l'admin.
    - Administrateur créé UNIQUEMENT si ADMIN_EMAIL + ADMIN_PASSWORD sont définis
      dans l'environnement et qu'aucun administrateur n'existe encore. */
-function seed() {
+async function seed() {
   const defaults = { withdraw_min_cents: 500, withdraw_methods: 'PayPal,Virement bancaire', treasury_cents: 0, revenue_total_cents: 0,
     bonus_weekly_1: 0, bonus_weekly_2: 0, bonus_weekly_3: 0, bonus_monthly_1: 0, bonus_monthly_2: 0, bonus_monthly_3: 0, require_verified: 1, points_per_euro: 55, palier_points: 550000, palier_reward_cents: 0,
     collective_goal_points: 550000, collective_budget_cents: 580000, collective_escrow_cents: 0,
@@ -550,7 +567,7 @@ function seed() {
     } else {
       if (seedPwErr) console.log('[RavenCash] Attention : ADMIN_PASSWORD faible (' + seedPwErr + ') — choisis un mot de passe plus fort.');
       db.prepare('INSERT INTO users(email,password_hash,name,dob,role,email_verified,created_at) VALUES(?,?,?,?,?,1,?)')
-        .run(process.env.ADMIN_EMAIL.toLowerCase(), hashPw(process.env.ADMIN_PASSWORD), process.env.ADMIN_NAME || 'Administrateur RavenCash', process.env.ADMIN_DOB || '', 'admin', now());
+        .run(process.env.ADMIN_EMAIL.toLowerCase(), await hashPw(process.env.ADMIN_PASSWORD), process.env.ADMIN_NAME || 'Administrateur RavenCash', process.env.ADMIN_DOB || '', 'admin', now());
       console.log('[RavenCash] Administrateur créé depuis ADMIN_EMAIL / ADMIN_PASSWORD.');
     }
   }
@@ -666,7 +683,7 @@ function makeSession(res, userId, req, days = 30) {
 function clearSessionCookie(res, req) { res.setHeader('Set-Cookie', sessionCookie(req, '', 0)); }
 /* Empreinte factice pour égaliser le temps de réponse quand l'email n'existe pas. */
 let _dummyHash = null;
-const dummyHash = () => (_dummyHash ??= hashPw('ravencash-temps-constant')); // paresseux : aucun hasard au chargement du module (Workers)
+async function dummyHash() { if (!_dummyHash) _dummyHash = await hashPw('ravencash-temps-constant'); return _dummyHash; } // paresseux : aucun hasard au chargement du module (Workers)
 const pubUser = (u) => u && ({ id: u.id, email: u.email, name: u.name, dob: u.dob, age: Math.max(0, ageOf(u.dob)), role: u.role, status: u.status, email_verified: !!u.email_verified,
   balance_cents: u.balance_cents, pending_cents: u.pending_cents, total_earned_cents: (u.total_earned_cents || 0) + (u.bonus_total_cents || 0), bonus_total_cents: u.bonus_total_cents, flagged: u.flagged,
   referral_code: u.referral_code || '', referred_by: u.referred_by || 0, provider: u.provider || '', totp_enabled: !!u.totp_enabled, terms_version: u.terms_version || '', terms_accepted_at: u.terms_accepted_at || 0 });
@@ -844,7 +861,7 @@ async function api(req, res, url) {
     const refInput = str(body.referral_code || body.ref || body.code, 32).trim().toUpperCase();
     const parrainRow = refInput ? db.prepare('SELECT id FROM users WHERE referral_code=?').get(refInput) : null;
     const id = db.prepare('INSERT INTO users(email,password_hash,name,dob,role,verify_token,verify_expires,signup_ip,device_id,flagged,referral_code,referred_by,created_at,terms_version,terms_accepted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(email, hashPw(password), name || 'Utilisateur', dob, role, sha(token), now() + 48 * 3600e3, ip, device_id, flagged, refCode, parrainRow ? parrainRow.id : 0, now(), LEGAL_VERSION, now()).lastInsertRowid;
+      .run(email, await hashPw(password), name || 'Utilisateur', dob, role, sha(token), now() + 48 * 3600e3, ip, device_id, flagged, refCode, parrainRow ? parrainRow.id : 0, now(), LEGAL_VERSION, now()).lastInsertRowid;
     const sessionToken = makeSession(res, id, req);
     notify(id, 'Bienvenue sur RavenCash', 'Vérifiez votre email pour activer les récompenses.');
     let mailSent = false;
@@ -882,7 +899,7 @@ async function api(req, res, url) {
     const u = db.prepare('SELECT * FROM users WHERE reset_token=? AND reset_expires>?').get(sha(str(body.token, 200)), now());
     if (!u) return sj(400, { error: 'Lien invalide ou expiré.' });
     { const pwErr = passwordPolicyError(str(body.password), u.email); if (pwErr) return sj(400, { error: pwErr }); }
-    db.prepare("UPDATE users SET password_hash=?, reset_token='', reset_expires=0 WHERE id=?").run(hashPw(str(body.password)), u.id);
+    db.prepare("UPDATE users SET password_hash=?, reset_token='', reset_expires=0 WHERE id=?").run(await hashPw(str(body.password)), u.id);
     db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); // toutes les anciennes sessions sont révoquées
     return sj(200, { ok: true });
   }
@@ -890,13 +907,14 @@ async function api(req, res, url) {
     if (rateLimited('login:' + ip, 10, 900e3)) return sj(429, { error: 'Trop de tentatives de connexion.' });
     const emailNorm = str(body.email, 254).trim().toLowerCase();
     const u = db.prepare('SELECT * FROM users WHERE email=?').get(emailNorm);
-    if (loginIsLocked(u)) { checkPw(str(body.password), dummyHash()); return sj(429, { error: 'Trop de tentatives de connexion. Réessaie plus tard.' }); }
-    if (!u) checkPw(str(body.password), dummyHash()); // temps de réponse comparable
-    if (!u || !checkPw(str(body.password), u.password_hash)) { loginRecordFailure(u); return sj(401, { error: 'Email ou mot de passe incorrect.' }); }
+    if (loginIsLocked(u)) { await checkPw(str(body.password), await dummyHash()); return sj(429, { error: 'Trop de tentatives de connexion. Réessaie plus tard.' }); }
+    if (!u) await checkPw(str(body.password), await dummyHash()); // temps de réponse comparable
+    const pwOk = u ? await checkPw(str(body.password), u.password_hash) : false;
+    if (!u || !pwOk) { loginRecordFailure(u); return sj(401, { error: 'Email ou mot de passe incorrect.' }); }
     loginResetFailures(u);
     if (u.status === 'deleted') return sj(403, { error: 'Ce compte a été supprimé.' });
     if (u.status === 'banned') return sj(403, { error: 'Compte suspendu. Contactez l\u2019assistance.' });
-    if (!String(u.password_hash).startsWith('v2$')) db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPw(str(body.password)), u.id); // migration scrypt v2
+    if (!String(u.password_hash).startsWith('v2$') && !String(u.password_hash).startsWith('v3$')) db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await hashPw(str(body.password)), u.id); // migration ancien format -> format courant
     if (u.role === 'admin' && u.totp_enabled && u.totp_secret) {
       const code = str(body.totp_code, 40).trim();
       if (!code) return sj(200, { mfa_required: true });
@@ -949,7 +967,7 @@ async function api(req, res, url) {
         if (db.prepare('SELECT id FROM users WHERE email=?').get(finalEmail)) { oauthError(res, req, 'account_exists'); return; }
         const isFirst = db.prepare('SELECT COUNT(*) c FROM users').get().c === 0;
         const id = db.prepare('INSERT INTO users(email,password_hash,name,dob,role,email_verified,signup_ip,device_id,flagged,referral_code,referred_by,provider,provider_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(finalEmail, hashPw(uid(24)), prof.name || 'Utilisateur', '', isFirst ? 'admin' : 'user', email ? 1 : 0, ip, '', 0, freshRefCode(), 0, pr, prof.sub, now()).lastInsertRowid;
+          .run(finalEmail, await hashPw(uid(24)), prof.name || 'Utilisateur', '', isFirst ? 'admin' : 'user', email ? 1 : 0, ip, '', 0, freshRefCode(), 0, pr, prof.sub, now()).lastInsertRowid;
         user2 = db.prepare('SELECT * FROM users WHERE id=?').get(id);
         notify(id, 'Bienvenue sur RavenCash', 'Compte créé avec la connexion ' + pr + ' — bon gain !');
       }
@@ -1003,9 +1021,9 @@ async function api(req, res, url) {
   }
   if (P === '/api/change-password' && M === 'POST') {
     if (rateLimited('change-password:' + user.id, 5, 3600e3)) return sj(429, { error: 'Trop de tentatives. Réessayez plus tard.' });
-    if (!checkPw(str(body.current), user.password_hash)) return sj(401, { error: 'Mot de passe actuel incorrect.' });
+    if (!(await checkPw(str(body.current), user.password_hash))) return sj(401, { error: 'Mot de passe actuel incorrect.' });
     { const pwErr = passwordPolicyError(str(body.password), user.email); if (pwErr) return sj(400, { error: pwErr }); }
-    db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPw(str(body.password)), user.id);
+    db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await hashPw(str(body.password)), user.id);
     db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id); // révoque toutes les sessions, reconnexion requise
     clearSessionCookie(res, req);
     return sj(200, { ok: true, message: 'Mot de passe mis à jour. Reconnectez-vous.' });
@@ -1032,7 +1050,7 @@ async function api(req, res, url) {
   if (P === '/api/profile/totp/disable' && M === 'POST') {
     if (rateLimited('totp-disable:' + user.id, 5, 3600e3)) return sj(429, { error: 'Trop de tentatives. Réessayez plus tard.' });
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
-    if (!checkPw(str(body.password), u.password_hash)) return sj(401, { error: 'Mot de passe incorrect.' });
+    if (!(await checkPw(str(body.password), u.password_hash))) return sj(401, { error: 'Mot de passe incorrect.' });
     if (u.totp_enabled && !totpCheck(u, str(body.code, 40))) return sj(400, { error: 'Code de vérification invalide.' });
     db.prepare("UPDATE users SET totp_secret='', totp_enabled=0, backup_codes='' WHERE id=?").run(user.id);
     audit(user.id, 'totp_disable', '2FA désactivée pour le compte ' + user.id);
@@ -1053,7 +1071,7 @@ async function api(req, res, url) {
   }
   if (P === '/api/account/delete' && M === 'POST') {
     if (rateLimited('account-delete:' + user.id, 5, 3600e3)) return sj(429, { error: 'Trop de tentatives. Réessayez plus tard.' });
-    if (!checkPw(str(body.password), user.password_hash)) return sj(401, { error: 'Mot de passe actuel incorrect.' });
+    if (!(await checkPw(str(body.password), user.password_hash))) return sj(401, { error: 'Mot de passe actuel incorrect.' });
     if (db.prepare("SELECT COUNT(*) c FROM withdrawals WHERE user_id=? AND status IN ('pending','approved')").get(user.id).c > 0)
       return sj(400, { error: 'Une demande de retrait est en cours : attendez son traitement avant de supprimer votre compte.' });
     db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
@@ -1064,7 +1082,7 @@ async function api(req, res, url) {
     // Anonymisation irréversible : les lignes comptables (montants, sans donnée personnelle) sont conservées.
     db.prepare("UPDATE withdrawals SET method_detail='' WHERE user_id=?").run(user.id); // coordonnées de paiement effacées avec le compte
     db.prepare("UPDATE users SET email=?, name=?, dob='', password_hash=?, verify_token='', reset_token='', reset_expires=0, verify_sent_at=0, signup_ip='', device_id='', flagged=0, status='deleted', balance_cents=0, pending_cents=0, provider='', provider_id='', totp_secret='', totp_enabled=0, backup_codes='', login_fail_count=0, login_fail_first=0, login_locked_until=0, referral_code='', last_login_at=0 WHERE id=?")
-      .run('deleted-' + user.id + '@deleted.local', 'Compte supprimé', hashPw(uid(24)), user.id);
+      .run('deleted-' + user.id + '@deleted.local', 'Compte supprimé', await hashPw(uid(24)), user.id);
     clearSessionCookie(res, req);
     return sj(200, { ok: true, message: 'Compte supprimé. Vos données personnelles ont été effacées.' });
   }
@@ -1186,7 +1204,7 @@ async function api(req, res, url) {
       if (body.verify_email) { db.prepare("UPDATE users SET email_verified=1, verify_token='', verify_expires=0 WHERE id=?").run(id); notify(id, 'Email vérifié', 'Votre compte a été vérifié manuellement par un administrateur.'); releaseHeldConversions(id); }
       if (body.reset_2fa) { db.prepare("UPDATE users SET totp_secret='', totp_enabled=0, backup_codes='' WHERE id=?").run(id); notify(id, 'Double authentification réinitialisée', 'Un administrateur a réinitialisé votre double authentification.'); }
       if (body.reset_password) {
-        db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPw(str(body.reset_password)), id);
+        db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(await hashPw(str(body.reset_password)), id);
         db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
         notify(id, 'Mot de passe réinitialisé', 'Un administrateur a défini un nouveau mot de passe pour votre compte.');
       }
@@ -1563,11 +1581,10 @@ if (server) {
   server.keepAliveTimeout = 5000;
   server.on('error', (e) => { console.error('[RavenCash] Erreur serveur:', e.message); process.exitCode = 1; });
 }
-if (!ON_CLOUDFLARE) {
+async function bootNode() {
   db = new DatabaseSync(DB_PATH);
-  initDatabase();
-}
-if (!ON_CLOUDFLARE && process.env.NODE_ENV === 'production') {
+  await initDatabase();
+  if (process.env.NODE_ENV === 'production') {
   const warns = [];
   if (!process.env.APP_URL) warns.push('APP_URL manquant (liens email/légaux et cookies Secure à vérifier)');
   const ls = legalStatus();
@@ -1580,6 +1597,8 @@ if (!ON_CLOUDFLARE && process.env.NODE_ENV === 'production') {
   for (const w of warns) console.warn('[RavenCash] Production : ' + w + '.');
 }
 if (server) server.listen(PORT, HOST, () => console.log(`[RavenCash] http://${HOST}:${PORT} — le premier compte créé devient administrateur.`));
+}
+if (!ON_CLOUDFLARE) bootNode().catch(e => { console.error('[RavenCash] Démarrage impossible:', e && e.message); process.exit(1); });
 /* Arrêt propre (déploiement/redémarrage sans corruption de la base) */
 let shuttingDown = false;
 for (const sig of ON_CLOUDFLARE ? [] : ['SIGTERM', 'SIGINT']) {
@@ -1649,7 +1668,7 @@ class RavenCashApp extends CfDurableObject {
     super(ctx);
     this.ctx = ctx;
     ctx.blockConcurrencyWhile(async () => {
-      if (!db) { db = cfDbAdapter(ctx.storage.sql); initDatabase(); }
+      if (!db) { db = cfDbAdapter(ctx.storage.sql); await initDatabase(); }
       try { await ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000); } catch {}
     });
   }

@@ -904,6 +904,8 @@ test('Cloudflare : configuration Workers + Durable Object présente et cohérent
   assert.ok(server.includes('handleCfFetch') && server.includes('module.exports = { RavenCashApp }'), 'shim Fetch et export de la classe DO');
   // Garde-fous Node : le chemin classique doit rester intact
   assert.ok(server.includes('new DatabaseSync(DB_PATH)'), 'chemin Node/SQLite fichier conservé');
+  assert.ok(server.includes('PBKDF2') && server.includes("v3$100000$"), 'hachage PBKDF2 v3 pour Cloudflare (CPU gratuit)');
+  assert.ok(!server.includes('const hashPw = (pw)'), 'hashPw n’est plus synchrone (scrypt bloquant interdit sur Workers)');
   assert.ok(server.includes('http.createServer(handleRequest)'), 'serveur HTTP Node conservé');
 });
 
