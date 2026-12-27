@@ -751,6 +751,7 @@ async function vAdmin(){
  <h4>🎯 Palier de points</h4>
  <label>Points nécessaires pour débloquer la récompense<input name="palier_points" type="number" min="0" value="${r.palier_points||550000}"></label>
  <label>Récompense du palier (€)<input name="palier_reward_eur" type="number" step="0.01" min="0" value="${((+r.palier_reward_cents||0)/100).toFixed(2)}"></label>
+ <label>Points gagnés pour 1 € de mission<input name="points_per_euro" type="number" min="1" value="${r.points_per_euro||55}"></label>
  <h4>🏆 Bonus hebdomadaires (€)</h4>
  <label>1er<input name="bonus_weekly_1" type="number" step="0.01" min="0" value="${((+r.bonus_weekly_1||0)/100).toFixed(2)}"></label><label>2e<input name="bonus_weekly_2" type="number" step="0.01" min="0" value="${((+r.bonus_weekly_2||0)/100).toFixed(2)}"></label><label>3e<input name="bonus_weekly_3" type="number" step="0.01" min="0" value="${((+r.bonus_weekly_3||0)/100).toFixed(2)}"></label>
  <h4>🗓️ Bonus mensuels (€)</h4>
@@ -831,7 +832,7 @@ function bindAdminActions(redraw, gotoTab){ document.querySelectorAll('[data-got
  const fs=$('#f-settings'); if (fs) fs.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target); const body={};
  body.treasury_cents=Math.round((+f.get('treasury_cents')||0)*100);
  body.withdraw_min_cents=Math.round(+f.get('withdraw_min_cents')||0);
- body.palier_points=Math.round(+f.get('palier_points')||0);
+ body.palier_points=Math.round(+f.get('palier_points')||0); body.points_per_euro=Math.round(+f.get('points_per_euro')||55);
  ['bonus_weekly_1','bonus_weekly_2','bonus_weekly_3','bonus_monthly_1','bonus_monthly_2','bonus_monthly_3'].forEach(k=>body[k]=Math.round((+f.get(k)||0)*100));
  body.withdraw_methods=f.get('withdraw_methods'); body.require_verified=f.get('require_verified')==='on'?'1':'0'; body.palier_reward_cents=Math.round((+f.get('palier_reward_eur')||0)*100);
  body.legal_editor=f.get('legal_editor'); body.legal_address=f.get('legal_address'); body.legal_email=f.get('legal_email'); body.legal_siret=f.get('legal_siret'); body.legal_host=f.get('legal_host');

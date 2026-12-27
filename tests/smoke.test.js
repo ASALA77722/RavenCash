@@ -150,7 +150,7 @@ test('parcours complet de publication', async () => {
     assert.equal(r.body.user.balance_cents, 0, 'la mission validée ne paie aucun euro');
     assert.equal(r.body.user.pending_cents, 0);
     r = await req(base, '/api/me', { token: aliceTok });
-    assert.equal(r.body.user.points, 250, '250 pts comptés au classement');
+    assert.equal(r.body.user.points, 138, '138 pts (mission 250¢ × 55/100) comptés au classement');
 
     // 4) C'est le classement qui paie : bonus hebdomadaire du 1er rang (300 c) depuis la trésorerie
     await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { bonus_weekly_1: 300 } });
@@ -343,13 +343,13 @@ test('classement collectif mensuel : objectif, séquestre, déblocage, distribut
     assert.equal(r.status, 201);
     const aliceTok = r.body.token;
 
-    // Objectif collectif réduit pour le test (250 points) + trésorerie réelle de test
-    r = await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { treasury_cents: 600000, collective_goal_points: 250, require_verified: '0' } });
+    // Objectif collectif réduit pour le test (138 points = mission 250¢ au taux 55/100) + trésorerie réelle de test
+    r = await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { treasury_cents: 600000, collective_goal_points: 138, require_verified: '0' } });
     assert.equal(r.status, 200);
     r = await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { collective_goal_points: -5 } });
     assert.equal(r.status, 400, 'objectif négatif refusé');
 
-    // Mission manuelle validée -> 250 points collectifs
+    // Mission manuelle validée -> 138 points collectifs (250¢ × 55/100)
     r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'manuel-coll', name: 'Partenaire collectif', requires_cash_rewards: true, enabled: true, validation_mode: 'manuel', payout_cents: 100 } });
     assert.equal(r.status, 201);
     const provId = r.body.id;
@@ -367,7 +367,7 @@ test('classement collectif mensuel : objectif, séquestre, déblocage, distribut
 
     // Objectif atteint mais budget NON financé : verrouillé, aucune ligne de classement
     r = await req(base, '/api/collective');
-    assert.equal(r.body.points, 250);
+    assert.equal(r.body.points, 138);
     assert.equal(r.body.participants, 1);
     assert.equal(r.body.goal_reached, true);
     assert.equal(r.body.funded, false);
@@ -410,7 +410,7 @@ test('classement collectif mensuel : objectif, séquestre, déblocage, distribut
     // Accueil : même état collectif dans /api/public
     r = await req(base, '/api/public');
     assert.equal(r.body.collective.unlocked, true);
-    assert.equal(r.body.collective.points, 250);
+    assert.equal(r.body.collective.points, 138);
   } finally { proc.kill(); }
 });
 
@@ -563,9 +563,9 @@ test('mission validée (postback) : revenu propriétaire, paiement + points util
     // Rejeu du postback : aucun double crédit, aucuns points en double
     pb = await fetch(base + '/api/postback/partenaire-pts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: pbBody });
     assert.equal((await pb.json()).duplicate, true);
-    // Utilisatrice : +80 c sur le portefeuille et 80 points
+    // Utilisatrice : 0 € (économie points seuls) et 44 points (80¢ × 55/100)
     me = await req(base, '/api/me', { token: userTok });
-    assert.equal(me.body.user.points, 80, JSON.stringify(me.body.user));
+    assert.equal(me.body.user.points, 44, JSON.stringify(me.body.user));
     assert.equal(me.body.user.balance_cents, 0, 'la mission ne paie aucun euro');
     assert.equal(me.body.user.total_earned_cents, 0);
     // Renvoi de vérification sur un compte déjà vérifié (par l'admin ci-dessus) : réponse propre, rien à renvoyer
@@ -573,13 +573,13 @@ test('mission validée (postback) : revenu propriétaire, paiement + points util
     assert.equal(rv.status, 200, JSON.stringify(rv.body));
     // Classements hebdomadaire et mensuel : 1re avec 80 pts
     lb = await req(base, '/api/leaderboard?type=weekly', { token: userTok });
-    assert.equal(lb.body.rows[0].points, 80);
+    assert.equal(lb.body.rows[0].points, 44);
     assert.equal(lb.body.mine.rank, 1);
     lb = await req(base, '/api/leaderboard?type=monthly', { token: userTok });
-    assert.equal(lb.body.mine.points, 80);
+    assert.equal(lb.body.mine.points, 44);
     // Objectif collectif : +80 pts, 1 participante
     const coll = await req(base, '/api/collective', { token: userTok });
-    assert.equal(coll.body.points, 80);
+    assert.equal(coll.body.points, 44);
     assert.equal(coll.body.participants, 1);
     assert.ok(!('budget_cents' in coll.body), 'aucun montant de budget total dans /api/collective');
     // C'est le classement qui paie : bonus hebdomadaire de la 1re (50 c) depuis la trésorerie
@@ -606,7 +606,7 @@ test('mission validée (postback) : revenu propriétaire, paiement + points util
     r = await req(base, `/api/admin/users/${blockedId}`, { method: 'POST', token: adminTok, body: { verify_email: true } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     bm = await req(base, '/api/me', { token: blockedTok });
-    assert.equal(bm.body.user.points, 50, 'points débloqués après vérification');
+    assert.equal(bm.body.user.points, 28, 'points débloqués après vérification (50¢ × 55/100)');
   } finally { proc.kill(); }
 });
 
@@ -905,4 +905,37 @@ test('Cloudflare : configuration Workers + Durable Object présente et cohérent
   // Garde-fous Node : le chemin classique doit rester intact
   assert.ok(server.includes('new DatabaseSync(DB_PATH)'), 'chemin Node/SQLite fichier conservé');
   assert.ok(server.includes('http.createServer(handleRequest)'), 'serveur HTTP Node conservé');
+});
+
+test('Taux points : 55 points pour 1 € (550 000 pts = 10 000 € de revenus), réglable admin', async () => {
+  const { proc, base } = await startServer(3211);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Taux', email: 'admin-taux@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    const catId = (await req(base, '/api/public')).body.categories[0].id;
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'taux-prov', name: 'Taux', requires_cash_rewards: true, enabled: true, integration_type: 'missions', validation_mode: 'manuel' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const provId = r.body.id;
+    const mkMission = async (title) => {
+      const rr = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { title, provider_id: provId, category_id: catId, reward_cents: 1000, conditions: '', external_url: 'https://partenaire.example/m' } });
+      assert.equal(rr.status, 201, JSON.stringify(rr.body));
+      const pub = await req(base, '/api/public');
+      return pub.body.categories.flatMap(c => c.missions).find(m => m.id === rr.body.id);
+    };
+    const m1 = await mkMission('Mission 10 euros A');
+    assert.equal(m1.reward_cents, 1000);
+    assert.equal(m1.points, 550, 'défaut : une mission de 10 € rapporte 550 points (55 pts/€)');
+    r = await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { points_per_euro: 100 } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const m2 = await mkMission('Mission 10 euros B');
+    assert.equal(m2.points, 1000, 'taux admin 100 pts/€ appliqué aux nouvelles missions');
+    assert.equal(m1.points, 550, 'les missions existantes gardent leurs points');
+    r = await req(base, '/api/admin/settings', { method: 'POST', token: adminTok, body: { points_per_euro: 0 } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const m3 = await mkMission('Mission 10 euros C');
+    assert.equal(m3.points, 550, 'taux 0 = retour au défaut 55 pts/€ (jamais de division par zéro)');
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('points_per_euro'), 'champ admin du taux présent dans l’interface');
+  } finally { proc.kill(); }
 });

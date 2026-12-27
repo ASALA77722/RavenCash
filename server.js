@@ -171,6 +171,11 @@ if (!getSetting('require_verified_v1', '')) { if (String(getSetting('require_ver
 for (const u of db.prepare("SELECT id FROM users WHERE referral_code='' OR referral_code IS NULL").all())
   db.prepare('UPDATE users SET referral_code=? WHERE id=?').run(freshRefCode(), u.id);
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refcode ON users(referral_code) WHERE referral_code<>''");
+// Nouveau taux points (55 pts/€) : les missions existantes sont recalculées une seule fois.
+if (!getSetting('points_rate_v1', '')) {
+  for (const m of db.prepare('SELECT id, reward_cents FROM missions').all()) db.prepare('UPDATE missions SET points=? WHERE id=?').run(pointsFor(m.reward_cents), m.id);
+  setSetting('points_rate_v1', '1');
+}
 }
 
 /* ---------------- Helpers ---------------- */
@@ -273,6 +278,10 @@ const DISPOSABLE_MAIL_DOMAINS = ['mailinator.com', 'guerrillamail.com', 'guerril
 const eur = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
 const getSetting = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return r ? r.value : d; };
 const setSetting = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
+/* Taux points : 55 points pour 1 € de mission validée — 550 000 points = 10 000 € de revenus partenaires.
+   Réglable dans Administration → Paramètres (points_per_euro). */
+const pointsRate = () => Math.min(100000, Math.max(1, Math.round(+getSetting('points_per_euro', 55) || 55)));
+const pointsFor = (cents) => Math.max(1, Math.round((+cents || 0) * pointsRate() / 100));
 const notify = (userId, title, body) => db.prepare('INSERT INTO notifications(user_id,title,body,created_at) VALUES(?,?,?,?)').run(userId, title, body, now());
 /* Journal chaîné : chaque entrée contient l'empreinte SHA-256 de la précédente,
    toute falsification casse la vérification (POST /api/admin/audit/verify). */
@@ -523,7 +532,7 @@ function releaseHeldConversions(userId) {
      dans l'environnement et qu'aucun administrateur n'existe encore. */
 function seed() {
   const defaults = { withdraw_min_cents: 500, withdraw_methods: 'PayPal,Virement bancaire', treasury_cents: 0, revenue_total_cents: 0,
-    bonus_weekly_1: 0, bonus_weekly_2: 0, bonus_weekly_3: 0, bonus_monthly_1: 0, bonus_monthly_2: 0, bonus_monthly_3: 0, require_verified: 1, palier_points: 550000, palier_reward_cents: 0,
+    bonus_weekly_1: 0, bonus_weekly_2: 0, bonus_weekly_3: 0, bonus_monthly_1: 0, bonus_monthly_2: 0, bonus_monthly_3: 0, require_verified: 1, points_per_euro: 55, palier_points: 550000, palier_reward_cents: 0,
     collective_goal_points: 550000, collective_budget_cents: 580000, collective_escrow_cents: 0,
     referral_filleul_cents: 50, referral_parrain_cents: 50 };
   for (const [k, v] of Object.entries(defaults)) if (getSetting(k, null) === null) setSetting(k, v);
@@ -575,9 +584,9 @@ async function syncProviderOffers(prov) {
     if (!cat) continue;
     const existing = db.prepare('SELECT id FROM missions WHERE provider_id=? AND external_id=?').get(prov.id, extId);
     if (existing) db.prepare('UPDATE missions SET title=?, description=?, reward_cents=?, points=?, conditions=?, duration=?, external_url=?, category_id=?, enabled=1 WHERE id=?')
-      .run(str(o.title,160), str(o.description,2000), reward, reward, str(o.conditions,1000), str(o.duration,80), offerUrl, cat.id, existing.id);
+      .run(str(o.title,160), str(o.description,2000), reward, pointsFor(reward), str(o.conditions,1000), str(o.duration,80), offerUrl, cat.id, existing.id);
     else db.prepare('INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,conditions,duration,external_url,external_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(prov.id, cat.id, str(o.title,160), str(o.description,2000), reward, reward, str(o.conditions,1000), str(o.duration,80), offerUrl, extId, now());
+      .run(prov.id, cat.id, str(o.title,160), str(o.description,2000), reward, pointsFor(reward), str(o.conditions,1000), str(o.duration,80), offerUrl, extId, now());
     count++;
   }
   return count;
@@ -1269,7 +1278,7 @@ async function api(req, res, url) {
       if (!db.prepare('SELECT id FROM categories WHERE id=?').get(+body.category_id)) return sj(400, { error: 'Catégorie introuvable.' });
       if (!validHttpUrl(str(body.external_url, 2000).trim())) return sj(400, { error: 'Lien partenaire invalide : préfixe http:// ou https:// requis.' });
       const id = db.prepare('INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,conditions,duration,external_url,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
-        .run(+body.provider_id, +body.category_id, title, str(body.description, 2000), reward, reward, str(body.conditions, 1000), str(body.duration, 80), str(body.external_url, 2000).trim(), now()).lastInsertRowid;
+        .run(+body.provider_id, +body.category_id, title, str(body.description, 2000), reward, pointsFor(reward), str(body.conditions, 1000), str(body.duration, 80), str(body.external_url, 2000).trim(), now()).lastInsertRowid;
       audit(user.id, 'mission_create', title); return sj(201, { ok: true, id });
     }
     if (P.startsWith('/api/admin/missions/') && M === 'POST') { const id = +P.split('/')[4]; if (!db.prepare('SELECT id FROM missions WHERE id=?').get(id)) return sj(404, { error: 'Mission introuvable.' }); db.prepare('UPDATE missions SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id); audit(user.id, 'mission_toggle', '' + id); return sj(200, { ok: true }); }
@@ -1313,7 +1322,7 @@ async function api(req, res, url) {
       } catch (e) { return sj(502, { error: 'Échec de l’envoi : ' + String(e.message || 'erreur messagerie').slice(0, 160) }); }
     }
     if (P === '/api/admin/settings' && M === 'POST') {
-      const NUMKEYS = ['treasury_cents', 'withdraw_min_cents', 'palier_points', 'palier_reward_cents', 'bonus_weekly_1', 'bonus_weekly_2', 'bonus_weekly_3', 'bonus_monthly_1', 'bonus_monthly_2', 'bonus_monthly_3', 'collective_goal_points', 'collective_budget_cents', 'referral_filleul_cents', 'referral_parrain_cents'];
+      const NUMKEYS = ['treasury_cents', 'withdraw_min_cents', 'palier_points', 'palier_reward_cents', 'bonus_weekly_1', 'bonus_weekly_2', 'bonus_weekly_3', 'bonus_monthly_1', 'bonus_monthly_2', 'bonus_monthly_3', 'collective_goal_points', 'collective_budget_cents', 'referral_filleul_cents', 'referral_parrain_cents', 'points_per_euro'];
       const treasuryBefore = body.treasury_cents !== undefined ? +getSetting('treasury_cents', 0) : null;
       for (const k of NUMKEYS) if (body[k] !== undefined) {
         const v = Math.round(+body[k]);
@@ -1456,11 +1465,11 @@ async function postback(req, res, slug) {
       const cat = db.prepare("SELECT id FROM categories WHERE slug='offres'").get() || db.prepare('SELECT id FROM categories ORDER BY sort LIMIT 1').get();
       if (!cat) return sj(404, { error: 'Aucune catégorie disponible pour enregistrer la conversion.' });
       const mid = db.prepare("INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,external_id,enabled,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-        .run(prov.id, cat.id, 'Offre partenaire (' + prov.name + ')', 'Conversion créée automatiquement par postback (mur d\u2019offres).', rewardFromBody, rewardFromBody, '__postback__', 0, now()).lastInsertRowid;
+        .run(prov.id, cat.id, 'Offre partenaire (' + prov.name + ')', 'Conversion créée automatiquement par postback (mur d\u2019offres).', rewardFromBody, pointsFor(rewardFromBody), '__postback__', 0, now()).lastInsertRowid;
       mission = { id: mid };
     }
     const cid = db.prepare('INSERT INTO conversions(user_id,mission_id,provider_id,external_id,status,reward_cents,points,created_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(usr.id, mission.id, prov.id, extId, 'pending', rewardFromBody, rewardFromBody, now()).lastInsertRowid;
+      .run(usr.id, mission.id, prov.id, extId, 'pending', rewardFromBody, pointsFor(rewardFromBody), now()).lastInsertRowid;
     conv = db.prepare('SELECT * FROM conversions WHERE id=?').get(cid);
   }
   if (conv.status !== 'pending') return sj(200, { ok: true, duplicate: true });

@@ -190,7 +190,7 @@ Sans identifiants configurés, le bouton répond proprement
 Le modèle est simple et il faut le garder en tête :
 1. Une mission validée (postback automatique du partenaire, ou validation
    manuelle par l'admin) **ne paie aucun euro à l'utilisatrice** : elle reçoit
-   des **points** (égaux à la valeur de la mission en centimes), comptés pour le
+   des **points** (55 points pour 1 € de mission par défaut, réglable dans Administration → Paramètres : 550 000 points = 10 000 € de revenus partenaires), comptés pour le
    classement hebdomadaire/mensuel, le palier personnel et l'objectif collectif
    du mois — calculés en direct depuis les conversions validées (une conversion
    annulée par l'admin retire aussi ses points) ;
