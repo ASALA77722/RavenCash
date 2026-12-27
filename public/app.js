@@ -699,7 +699,7 @@ async function vAdmin(){
         const [p,c] = await Promise.all([api('/api/admin/providers'), api('/api/admin/categories')]);
         const typeLabel = x => x.integration_type==='offerwall' ? 'Mur d\u2019offres' : x.integration_type==='api' ? 'API synchronisée' : x.validation_mode==='manuel' ? 'Missions (validation manuelle)' : 'Missions (postback)';
         bodyHtml = `<div class="grid g2"><div class="card"><h3>Fournisseurs publicitaires</h3><p class="muted small">RavenCash accueille tous les types de partenaires (uniquement s\u2019ils autorisent explicitement les récompenses en argent réel) :<br>
-        \u2022 <strong>Missions + postback automatique</strong> : le réseau confirme chaque conversion (HMAC, token secret ou IP autorisées).<br>
+        \u2022 <strong>Missions + postback automatique</strong> : le réseau confirme chaque conversion (HMAC, token secret, IP autorisées ou signature CPX Research).<br>
         \u2022 <strong>Missions + manuel</strong> : vous vérifiez puis validez dans « Conversions ».<br>
         \u2022 <strong>Mur d\u2019offres</strong> : leur page d\u2019offres s\u2019affiche intégrée dans Missions (URL avec <code>{user_id}</code>), les gains reviennent par postback.<br>
         \u2022 <strong>API</strong> : leurs offres sont synchronisées automatiquement dans vos missions (format JSON : tableau ou <code>{offers:[...]}</code> avec id, title, reward_cents).</p>
@@ -715,7 +715,7 @@ async function vAdmin(){
         <div id="row-wall" style="display:none"><label>URL du mur d\u2019offres (avec {user_id})<input name="wall_url" placeholder="https://reseau.example/wall?uid={user_id}"></label></div>
         <div id="row-api" style="display:none"><label>URL de l\u2019API des offres<input name="api_url" placeholder="https://reseau.example/api/offers"></label><label>Clé API (optionnel)<input name="api_key" placeholder="Bearer…"></label></div>
         <label>Revenu par conversion validée (€)<input name="payout" type="number" step="0.01" min="0" value="0.50"></label>
-        <label>Authentification du postback<select name="postback_auth" id="prov-auth"><option value="hmac">Signature HMAC-SHA256 (recommandé)</option><option value="token">Token secret</option><option value="ip">IP autorisées uniquement</option></select></label>
+        <label>Authentification du postback<select name="postback_auth" id="prov-auth"><option value="hmac">Signature HMAC-SHA256 (recommandé)</option><option value="token">Token secret</option><option value="ip">IP autorisées uniquement</option><option value="cpx">CPX Research (hash MD5 trans_id, postback GET)</option></select></label>
         <div id="row-ips" style="display:none"><label>IP autorisées (séparées par des virgules)<input name="allowed_ips" placeholder="203.0.113.10, 198.51.100.4"></label></div>
         <label style="font-weight:400"><input type="checkbox" name="cash" checked style="width:auto"> Le fournisseur autorise explicitement les récompenses en argent réel</label>
         <button class="btn sm">Ajouter le fournisseur</button><div id="p-result"></div></form></div>

@@ -1228,7 +1228,7 @@ async function api(req, res, url) {
       const name = str(body.name, 120).trim() || slug;
       const itype = ['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions';
       const vmode = body.validation_mode === 'manuel' ? 'manuel' : 'postback';
-      const pauth = ['hmac', 'token', 'ip'].includes(body.postback_auth) ? body.postback_auth : 'hmac';
+      const pauth = ['hmac', 'token', 'ip', 'cpx'].includes(body.postback_auth) ? body.postback_auth : 'hmac';
       const wallUrl = str(body.wall_url, 2000).trim(), apiUrl = str(body.api_url, 2000).trim(), ips = str(body.allowed_ips, 1000).trim();
       if (!validHttpUrl(wallUrl) || !validHttpUrl(apiUrl)) return sj(400, { error: 'URL invalide : préfixe http:// ou https:// requis.' });
       if (itype === 'offerwall' && !wallUrl) return sj(400, { error: 'URL du mur d’offres requise pour ce type de fournisseur.' });
@@ -1255,7 +1255,7 @@ async function api(req, res, url) {
       if (body.payout_cents !== undefined) db.prepare('UPDATE providers SET payout_cents=? WHERE id=?').run(Math.max(0, Math.round(+body.payout_cents || 0)), id);
       for (const col of ['wall_url', 'api_url', 'api_key', 'allowed_ips']) if (body[col] !== undefined) db.prepare(`UPDATE providers SET ${col}=? WHERE id=?`).run(str(body[col], 2000), id);
       if (body.integration_type) db.prepare('UPDATE providers SET integration_type=? WHERE id=?').run(['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions', id);
-      if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
+      if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip', 'cpx'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
       if (body.validation_mode) db.prepare('UPDATE providers SET validation_mode=? WHERE id=?').run(body.validation_mode === 'manuel' ? 'manuel' : 'postback', id);
       audit(user.id, 'provider_update', 'provider ' + id); return sj(200, { ok: true });
     }
@@ -1433,16 +1433,19 @@ async function api(req, res, url) {
 async function postback(req, res, slug) {
   const sj = (code, obj) => sendJson(res, code, obj, req);
   const body = await readBody(req);
+  // Offerwalls (CPX…) : postback en GET, paramètres dans l'URL — fusionnés sous le corps JSON.
+  try { for (const [k, v] of new URL(req.url, 'http://localhost').searchParams.entries()) if (body[k] === undefined) body[k] = v; } catch {}
   const prov = db.prepare('SELECT * FROM providers WHERE slug=? AND enabled=1').get(slug);
   if (!prov) return sj(404, { error: 'Fournisseur inconnu/inactif.' });
   const ip = clientIp(req);
-  const extId = String(body.external_id || body.transaction_id || body.tx_id || '');
+  const extId = String(body.external_id || body.transaction_id || body.trans_id || body.tx_id || '');
   const userId = body.user_id || body.uid || '';
   const rawStatus = String(body.status || '').toLowerCase();
   const mode = prov.postback_auth || 'hmac';
   let authOk = false;
   if (!prov.postback_secret && mode !== 'ip') return sj(401, { error: 'Fournisseur mal configuré : secret postback manquant. Réauthentification refusée.' });
-  if (mode === 'token') authOk = !!prov.postback_secret && safeEq(body.token || req.headers['x-postback-token'] || '', prov.postback_secret);
+  if (mode === 'cpx') authOk = !!prov.postback_secret && safeEq(body.hash || body.secure_hash || '', crypto.createHash('md5').update(extId + '-' + prov.postback_secret).digest('hex'));
+  else if (mode === 'token') authOk = !!prov.postback_secret && safeEq(body.token || req.headers['x-postback-token'] || '', prov.postback_secret);
   else if (mode === 'ip') authOk = (prov.allowed_ips || '').split(',').map(x => x.trim()).filter(Boolean).includes(ip);
   else {
     const payload = `${extId}.${userId}.${body.status}`;
@@ -1455,9 +1458,13 @@ async function postback(req, res, slug) {
     return sj(401, { error: 'Authentification du postback refusée.' });
   }
   const rewardFromBody = Math.max(0, Math.round(body.reward_cents ?? body.amount_cents ?? body.payout_cents ?? ((body.reward_eur ?? body.payout ?? body.reward ?? 0) * 100)));
+  const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : null; // déjà en points (taux CPX)
+  const amountUsdCents = body.amount_usd !== undefined ? Math.max(0, Math.round((parseFloat(body.amount_usd) || 0) * 100)) : null; // revenu éditeur en centimes USD
+  const faceCents = amountUsdCents !== null ? amountUsdCents : rewardFromBody;
+  const convPoints = amountLocal !== null ? amountLocal : pointsFor(faceCents);
   let conv = extId ? db.prepare('SELECT * FROM conversions WHERE provider_id=? AND external_id=?').get(prov.id, extId) : null;
   if (!conv) {
-    if (!extId || !userId || !rewardFromBody) return sj(404, { error: 'Conversion inconnue : identifiant, utilisateur et montant requis.' });
+    if (!extId || !userId || (!rewardFromBody && !amountLocal && !amountUsdCents)) return sj(404, { error: 'Conversion inconnue : identifiant, utilisateur et montant requis.' });
     const usr = db.prepare('SELECT id FROM users WHERE id=?').get(userId);
     if (!usr) return sj(404, { error: 'Utilisateur inconnu.' });
     let mission = db.prepare("SELECT id FROM missions WHERE provider_id=? AND external_id='__postback__'").get(prov.id);
@@ -1465,16 +1472,26 @@ async function postback(req, res, slug) {
       const cat = db.prepare("SELECT id FROM categories WHERE slug='offres'").get() || db.prepare('SELECT id FROM categories ORDER BY sort LIMIT 1').get();
       if (!cat) return sj(404, { error: 'Aucune catégorie disponible pour enregistrer la conversion.' });
       const mid = db.prepare("INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,external_id,enabled,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-        .run(prov.id, cat.id, 'Offre partenaire (' + prov.name + ')', 'Conversion créée automatiquement par postback (mur d\u2019offres).', rewardFromBody, pointsFor(rewardFromBody), '__postback__', 0, now()).lastInsertRowid;
+        .run(prov.id, cat.id, 'Offre partenaire (' + prov.name + ')', 'Conversion créée automatiquement par postback (mur d\u2019offres).', faceCents, convPoints, '__postback__', 0, now()).lastInsertRowid;
       mission = { id: mid };
     }
     const cid = db.prepare('INSERT INTO conversions(user_id,mission_id,provider_id,external_id,status,reward_cents,points,created_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(usr.id, mission.id, prov.id, extId, 'pending', rewardFromBody, pointsFor(rewardFromBody), now()).lastInsertRowid;
+      .run(usr.id, mission.id, prov.id, extId, 'pending', faceCents, convPoints, now()).lastInsertRowid;
     conv = db.prepare('SELECT * FROM conversions WHERE id=?').get(cid);
+  }
+  if (rawStatus === '2') { // annulation partenaire (CPX : statut 2 = transaction annulée/remboursée)
+    if (conv.status === 'validated') {
+      db.prepare("UPDATE conversions SET status='reversed', note='Annulée par le partenaire (postback)' WHERE id=?").run(conv.id);
+      setSetting('treasury_cents', Math.max(0, +getSetting('treasury_cents', 0) - (+conv.revenue_cents || 0)));
+      notify(conv.user_id, 'Mission annulée', 'Une mission validée a été annulée par le partenaire : ses points sont retirés du classement.');
+      return sj(200, { ok: true, reversed: true });
+    }
+    if (conv.status === 'pending') db.prepare("UPDATE conversions SET status='rejected', note='Annulée par le partenaire (postback)' WHERE id=?").run(conv.id);
+    return sj(200, { ok: true, reversed: true });
   }
   if (conv.status !== 'pending') return sj(200, { ok: true, duplicate: true });
   if (['validated', 'completed', 'complete', 'approved', 'success', '1', 'true'].includes(rawStatus)) {
-    const revenue = Math.max(0, Math.round(body.revenue_cents ?? prov.payout_cents ?? 0));
+    const revenue = Math.max(0, Math.round(body.revenue_cents ?? amountUsdCents ?? prov.payout_cents ?? 0));
     const r = validateConversion(conv, revenue);
     return sj(200, { ok: true, ...r });
   }

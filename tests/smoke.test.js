@@ -939,3 +939,50 @@ test('Taux points : 55 points pour 1 € (550 000 pts = 10 000 € de revenus), 
     assert.ok(appJs.includes('points_per_euro'), 'champ admin du taux présent dans l’interface');
   } finally { proc.kill(); }
 });
+
+test('Postback CPX Research (GET) : amount_local/amount_usd, hash MD5, rejeu idempotent, annulation statut 2', async () => {
+  const crypto = require('node:crypto');
+  const { proc, base } = await startServer(3212);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin CPX', email: 'admin-cpx@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueuse CPX', email: 'joueuse-cpx@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const uid = r.body.user.id;
+    r = await req(base, '/api/admin/users/' + uid, { method: 'POST', token: adminTok, body: { verify_email: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'cpx-test', name: 'CPX Test', requires_cash_rewards: true, enabled: true, integration_type: 'offerwall', validation_mode: 'postback', postback_auth: 'cpx', postback_secret: 'secret-cpx-test', wall_url: 'https://offerwall.example/wall' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+
+    const hash = crypto.createHash('md5').update('tx-cpx-1-secret-cpx-test').digest('hex');
+    const pb = (status, h) => fetch(base + '/api/postback/cpx-test?status=' + status + '&trans_id=tx-cpx-1&user_id=' + uid + '&amount_local=20&amount_usd=0.37&hash=' + h).then(x => x.json().then(b => ({ s: x.status, b })));
+
+    let res = await pb('1', 'mauvais-hash');
+    assert.equal(res.s, 401, 'mauvais hash refusé : ' + JSON.stringify(res.b));
+    res = await pb('1', hash);
+    assert.equal(res.s, 200, JSON.stringify(res.b));
+    assert.equal(res.b.ok, true);
+    let me = await req(base, '/api/me', { token: (await req(base, '/api/auth/login', { method: 'POST', body: { email: 'joueuse-cpx@test.fr', password: 'RecetteForte42!' } })).body.token });
+    assert.equal(me.body.user.points, 20, 'amount_local crédité en points');
+    let ov = await req(base, '/api/admin/overview', { token: adminTok });
+    assert.equal(ov.body.treasury_cents, 37, 'amount_usd crédité en trésorerie (37¢)');
+
+    res = await pb('1', hash);
+    assert.equal(res.s, 200);
+    assert.equal(res.b.duplicate, true, 'rejeu idempotent');
+    me = await req(base, '/api/me', { token: (await req(base, '/api/auth/login', { method: 'POST', body: { email: 'joueuse-cpx@test.fr', password: 'RecetteForte42!' } })).body.token });
+    assert.equal(me.body.user.points, 20, 'pas de double crédit au rejeu');
+
+    res = await pb('2', hash);
+    assert.equal(res.s, 200, JSON.stringify(res.b));
+    assert.equal(res.b.reversed, true, 'statut 2 = annulation CPX traitée');
+    me = await req(base, '/api/me', { token: (await req(base, '/api/auth/login', { method: 'POST', body: { email: 'joueuse-cpx@test.fr', password: 'RecetteForte42!' } })).body.token });
+    assert.equal(me.body.user.points, 0, 'points retirés après annulation');
+    ov = await req(base, '/api/admin/overview', { token: adminTok });
+    assert.equal(ov.body.treasury_cents, 0, 'revenu retiré de la trésorerie après annulation');
+
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('value="cpx"'), 'option CPX présente dans le formulaire fournisseur');
+  } finally { proc.kill(); }
+});
