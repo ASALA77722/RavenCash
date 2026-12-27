@@ -1257,6 +1257,7 @@ async function api(req, res, url) {
       if (body.integration_type) db.prepare('UPDATE providers SET integration_type=? WHERE id=?').run(['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions', id);
       if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip', 'cpx'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
       if (body.validation_mode) db.prepare('UPDATE providers SET validation_mode=? WHERE id=?').run(body.validation_mode === 'manuel' ? 'manuel' : 'postback', id);
+      if (body.postback_secret !== undefined && str(body.postback_secret, 500)) db.prepare('UPDATE providers SET postback_secret=? WHERE id=?').run(str(body.postback_secret, 500), id);
       audit(user.id, 'provider_update', 'provider ' + id); return sj(200, { ok: true });
     }
     if (P === '/api/admin/categories' && M === 'GET') return sj(200, { items: db.prepare('SELECT * FROM categories ORDER BY sort').all() });

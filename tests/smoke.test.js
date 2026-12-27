@@ -984,5 +984,6 @@ test('Postback CPX Research (GET) : amount_local/amount_usd, hash MD5, rejeu ide
 
     const appJs = await (await fetch(base + '/app.js')).text();
     assert.ok(appJs.includes('value="cpx"'), 'option CPX présente dans le formulaire fournisseur');
+    assert.ok(appJs.includes('name="postback_secret"'), 'champ secret postback présent (saisie du secure hash CPX)');
   } finally { proc.kill(); }
 });
