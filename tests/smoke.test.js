@@ -989,3 +989,26 @@ test('Postback CPX Research (GET) : amount_local/amount_usd, hash MD5, rejeu ide
     assert.ok(appJs.includes('name="postback_secret"'), 'champ secret postback présent (saisie du secure hash CPX)');
   } finally { proc.kill(); }
 });
+
+test('Code administrateur : ADMIN_CODE crée un admin vérifié à l’inscription, code faux refusé', async () => {
+  const { proc, base } = await startServer(3213, { ADMIN_CODE: 'code-admin-test-123456' });
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Normale', email: 'normale@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.user.role, 'admin', 'premier compte = admin (comportement historique conservé)');
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Faux Code', email: 'faux-code@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true, admin_code: 'mauvais-code' } });
+    assert.equal(r.status, 400, 'mauvais code refusé : ' + JSON.stringify(r.body));
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Boss', email: 'boss@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true, admin_code: 'code-admin-test-123456' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.user.role, 'admin', 'bon code = administrateur même si pas le premier');
+    assert.equal(r.body.user.email_verified, true, 'admin par code : email vérifié immédiatement (pas d’attente d’email)');
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('name="admin_code"'), 'champ code administrateur dans le formulaire');
+  } finally { proc.kill(); }
+
+  const s2 = await startServer(3214); // sans ADMIN_CODE configuré
+  try {
+    const rr = await req(s2.base, '/api/auth/register', { method: 'POST', body: { name: 'Sans Code', email: 'sans-code@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true, admin_code: 'nimporte-quel-code' } });
+    assert.equal(rr.status, 400, 'code fourni mais aucun ADMIN_CODE configuré : refusé');
+  } finally { s2.proc.kill(); }
+});

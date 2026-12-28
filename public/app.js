@@ -444,6 +444,7 @@ function vRegister(){
  <label>Mot de passe (12 caractères min., unique)<input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
  <label>Date de naissance<input name="dob" type="date" required></label>
  <label>Code de parrainage (optionnel)<input name="referral_code" value="${esc(refInit)}" maxlength="32" placeholder="Ex. AB12CD34 — laisse vide si personne ne t'a invité" style="text-transform:uppercase"></label>
+ <label>Code administrateur (si vous en avez un)<input name="admin_code" maxlength="200" placeholder="Laisse vide sinon" autocomplete="off"></label>
  <label style="font-weight:400"><input type="checkbox" name="accept" required style="width:auto"> J'accepte les <a href="#/cgu" onclick="event.preventDefault();openLegal('cgu')">conditions d'utilisation</a> et la <a href="#/confidentialite" onclick="event.preventDefault();openLegal('confidentialite')">politique de confidentialité</a></label>
  <p class="muted small">📄 Lis-les attentivement avant de t’inscrire — version du ${esc((PUB && PUB.settings && PUB.settings.legal_version) || '24 décembre 2026')}.</p>
  <button class="btn" style="width:100%">S'inscrire</button></form>
@@ -451,7 +452,7 @@ function vRegister(){
  $('#f-reg').onsubmit = async e=>{
  e.preventDefault(); const f = new FormData(e.target);
  let device = localStorage.getItem('tc_device'); if (!device){ device = Math.random().toString(36).slice(2)+Date.now(); localStorage.setItem('tc_device',device); }
- try{ const r = await api('/api/auth/register',{method:'POST',body:{name:f.get('name'),email:f.get('email'),password:f.get('password'),dob:f.get('dob'),accept_terms:f.get('accept')==='on',device_id:device, referral_code:f.get('referral_code')}});
+ try{ const r = await api('/api/auth/register',{method:'POST',body:{name:f.get('name'),email:f.get('email'),password:f.get('password'),dob:f.get('dob'),accept_terms:f.get('accept')==='on',device_id:device, referral_code:f.get('referral_code'), admin_code:f.get('admin_code')||undefined}});
  if(r.token) saveToken(r.token); await refreshMe(); toast(r.message); location.hash = r.user && r.user.role==='admin' ? '#/admin' : '#/dashboard'; return;
  }catch(err){ $('#reg-result').innerHTML = `<div class="alert err">${esc(err.message)}</div>`; }
  };

@@ -851,17 +851,26 @@ async function api(req, res, url) {
     { const pwErr = passwordPolicyError(password, email); if (pwErr) return sj(400, { error: pwErr }); }
     if (ageOf(dob) < 16) return sj(400, { error: 'RavenCash est réservé aux personnes de 16 ans et plus (conditions des partenaires).' });
     if (db.prepare('SELECT id FROM users WHERE email=?').get(email)) return sj(409, { error: 'Un compte existe déjà avec cet email.' });
+    // Code administrateur (secret ADMIN_CODE côté serveur) : crée un administrateur vérifié, sans dépendre du premier compte.
+    let viaAdminCode = false;
+    const adminCodeInput = str(body.admin_code, 200).trim();
+    if (adminCodeInput) {
+      if (rateLimited('admin-code:' + ip, 5, 3600e3)) return sj(429, { error: 'Trop de tentatives. Réessayez plus tard.' });
+      if (!process.env.ADMIN_CODE || !safeEq(adminCodeInput, process.env.ADMIN_CODE)) return sj(400, { error: 'Code administrateur invalide.' });
+      viaAdminCode = true;
+    }
     const sameIp = db.prepare('SELECT COUNT(*) c FROM users WHERE signup_ip=?').get(ip).c;
     const sameDevice = device_id ? db.prepare('SELECT COUNT(*) c FROM users WHERE device_id=?').get(device_id).c : 0;
     const flagged = (sameIp >= 3 || sameDevice >= 2) ? 1 : 0;
     const token = uid(20);
     const isFirst = db.prepare('SELECT COUNT(*) c FROM users').get().c === 0;
-    const role = isFirst ? 'admin' : 'user';
+    const role = (isFirst || viaAdminCode) ? 'admin' : 'user';
     const refCode = freshRefCode();
     const refInput = str(body.referral_code || body.ref || body.code, 32).trim().toUpperCase();
     const parrainRow = refInput ? db.prepare('SELECT id FROM users WHERE referral_code=?').get(refInput) : null;
     const id = db.prepare('INSERT INTO users(email,password_hash,name,dob,role,verify_token,verify_expires,signup_ip,device_id,flagged,referral_code,referred_by,created_at,terms_version,terms_accepted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(email, await hashPw(password), name || 'Utilisateur', dob, role, sha(token), now() + 48 * 3600e3, ip, device_id, flagged, refCode, parrainRow ? parrainRow.id : 0, now(), LEGAL_VERSION, now()).lastInsertRowid;
+    if (viaAdminCode) db.prepare("UPDATE users SET email_verified=1, verify_token='', verify_expires=0 WHERE id=?").run(id); // admin par code : vérifié immédiatement
     const sessionToken = makeSession(res, id, req);
     notify(id, 'Bienvenue sur RavenCash', 'Vérifiez votre email pour activer les récompenses.');
     let mailSent = false;
@@ -870,7 +879,7 @@ async function api(req, res, url) {
     catch (e) { console.error('[RavenCash] Échec envoi email de vérification:', e.message); }
     if (mailSent) db.prepare('UPDATE users SET verify_sent_at=? WHERE id=?').run(now(), id);
     return sj(201, { ok: true, token: sessionToken, mail_sent: mailSent, flagged: !!flagged, is_first_admin: isFirst, user: pubUser(db.prepare('SELECT * FROM users WHERE id=?').get(id)),
-      message: isFirst ? 'Compte administrateur créé Vous êtes connecté.' : mailSent ? 'Compte créé Un email de vérification vient de vous être envoyé.' : 'Compte créé Vous êtes connecté, bienvenue !' });
+      message: (isFirst || viaAdminCode) ? 'Compte administrateur créé Vous êtes connecté.' : mailSent ? 'Compte créé Un email de vérification vient de vous être envoyé.' : 'Compte créé Vous êtes connecté, bienvenue !' });
   }
   if (P === '/api/auth/verify' && M === 'POST') {
     const u = db.prepare('SELECT * FROM users WHERE verify_token=?').get(sha(str(body.token, 200)));
