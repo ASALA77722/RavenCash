@@ -456,3 +456,17 @@ img,svg,iframe{max-width:100%}
   .g3{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
   .g4{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
 }
+
+/* ===== R15 : listes mobiles sans débordement (codes longs, boutons pleine largeur) ===== */
+/* min-width:0 empêche les grilles/cartes d'être élargies par les longs jetons non coupables */
+.grid>*,.admin-grid>*,.card,.notif>*{min-width:0}
+code{overflow-wrap:anywhere}
+@media (max-width:760px){
+  .notif{flex-wrap:wrap}
+  .notif>div:first-child{flex:1 1 100%!important}
+  .notif>.rowflex{flex:1 1 100%}
+  .notif>.rowflex .btn{flex:1}
+  .admin-menu{max-width:100%}
+  label{overflow-wrap:break-word}
+  .card p,.card li{overflow-wrap:break-word}
+}
