@@ -1090,6 +1090,52 @@ test('Moonetix : lien signé HMAC (link salt) + postback HMAC tx:user:reward:sta
     assert.equal(ov.body.treasury_cents, 60, 'payout crédité en trésorerie (variante amount)');
 
     const appJs = await (await fetch(base + '/app.js')).text();
-    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt') && appJs.includes('data-wall-link') && appJs.includes('Offres partenaires') && !appJs.includes('<h2>🎁 ${esc(p.name)}</h2>') && !appJs.includes('sandbox="allow-scripts allow-same-origin'), 'UI Moonetix : boutons + marque blanche + iframe officielle sans sandbox');
+    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt') && appJs.includes('native-offers') && !appJs.includes('data-wall-link') && !appJs.includes('Offres partenaires') && !appJs.includes('<h2>🎁 ${esc(p.name)}</h2>') && !appJs.includes('sandbox="allow-scripts allow-same-origin'), 'UI Moonetix : offres natives, plus de bouton ni de nom de réseau affiché');
   } finally { proc.kill(); }
+});
+
+test('Moonetix Offers API : offres natives catégorisées, points depuis payout_usd, clé jamais exposée', async () => {
+  const http = require('node:http');
+  let lastQuery = '';
+  const stub = http.createServer((req, res) => {
+    lastQuery = req.url || '';
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, currency: 'Coins', offers: [
+      { id: 58, title: 'Nova Quest', category: 'game', description: 'Atteins le niveau 10.', reward: 975, payout_usd: 1.5, payout_type: 'fixed', thumbnail_url: 'https://img.test/nova.webp', start_url: 'https://start.test/58', devices: ['android'], goals: [{ id: 1, name: 'Créer un compte', reward: 325, payout_usd: 0.5, time_limit_hours: null }] },
+      { id: 59, title: 'Sondage rapide', category: 'survey', description: 'Réponds aux questions.', reward: 110, payout_usd: 2, payout_type: 'fixed', thumbnail_url: '', start_url: 'https://start.test/59', devices: [], goals: [] },
+    ] }));
+  });
+  await new Promise(r => stub.listen(0, '127.0.0.1', r));
+  const stubPort = stub.address().port;
+  const { proc, base } = await startServer(3217);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin API', email: 'admin-api@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueuse API', email: 'joueuse-api@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const uid = r.body.user.id, utok = r.body.token;
+    r = await req(base, '/api/admin/users/' + uid, { method: 'POST', token: adminTok, body: { verify_email: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'moonetix', name: 'Moonetix', requires_cash_rewards: true, enabled: true, integration_type: 'offerwall', validation_mode: 'postback', postback_auth: 'moonetix', postback_secret: 'cle-postback-api', wall_url: 'https://wall.moonetix.com/app?user_id={USER_ID}&hash={HASH}', api_url: 'http://127.0.0.1:' + stubPort + '/v1/offers', offers_api_key: 'cle-api-test-mx' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    r = await req(base, '/api/offers', {});
+    assert.equal(r.status, 401, 'offres API réservées aux comptes connectés');
+    r = await req(base, '/api/offers', { token: utok });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.configured, true);
+    assert.equal(r.body.offers.length, 2);
+    const g = r.body.offers.find(o => o.id === 58), s2 = r.body.offers.find(o => o.id === 59);
+    assert.equal(g.category, 'jeux');
+    assert.equal(g.points, 83, 'points = payout 1,50 $ -> 150c -> 83 pts à 55/€');
+    assert.equal(g.thumbnail_url, 'https://img.test/nova.webp');
+    assert.equal(g.start_url, 'https://start.test/58');
+    assert.equal(g.goals[0].points, 28, 'goal 0,50 $ -> 50c -> 28 pts');
+    assert.equal(s2.category, 'sondages');
+    assert.equal(s2.points, 110, 'payout 2 $ -> 200c -> 110 pts');
+    assert.ok(!JSON.stringify(r.body).includes('cle-api-test-mx'), 'la clé API ne doit jamais fuiter');
+    assert.ok(lastQuery.includes('user_id=' + uid), 'user_id transmis à Moonetix : ' + lastQuery);
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('native-offers') && appJs.includes('offers_api_key') && !appJs.includes('Mission validée par le partenaire') && !appJs.includes('Offres partenaires'), 'UI : offres natives catégorisées, sans le mot partenaire');
+  } finally { proc.kill(); stub.close(); }
 });

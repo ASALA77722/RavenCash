@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS providers(
  kind TEXT NOT NULL DEFAULT 'other', description TEXT DEFAULT '',
  enabled INTEGER NOT NULL DEFAULT 0,
  postback_secret TEXT NOT NULL DEFAULT '', payout_cents INTEGER NOT NULL DEFAULT 0, validation_mode TEXT NOT NULL DEFAULT 'postback', integration_type TEXT NOT NULL DEFAULT 'missions',
- wall_url TEXT DEFAULT '', api_url TEXT DEFAULT '', api_key TEXT DEFAULT '', postback_auth TEXT NOT NULL DEFAULT 'hmac', allowed_ips TEXT DEFAULT '',
+ wall_url TEXT DEFAULT '', api_url TEXT DEFAULT '', api_key TEXT DEFAULT '', offers_api_key TEXT DEFAULT '', postback_auth TEXT NOT NULL DEFAULT 'hmac', allowed_ips TEXT DEFAULT '',
  requires_cash_rewards INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS categories(
  id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   const addProv = [
     ['validation_mode', "TEXT NOT NULL DEFAULT 'postback'"],
     ['integration_type', "TEXT NOT NULL DEFAULT 'missions'"],
-    ['wall_url', "TEXT DEFAULT ''"], ['api_url', "TEXT DEFAULT ''"], ['api_key', "TEXT DEFAULT ''"],
+    ['wall_url', "TEXT DEFAULT ''"], ['api_url', "TEXT DEFAULT ''"], ['api_key', "TEXT DEFAULT ''"], ['offers_api_key', "TEXT DEFAULT ''"],
     ['postback_auth', "TEXT NOT NULL DEFAULT 'hmac'"], ['allowed_ips', "TEXT DEFAULT ''"]];
   for (const [col, def] of addProv) if (!provCols.includes(col)) db.exec(`ALTER TABLE providers ADD COLUMN ${col} ${def}`);
   const misCols = db.prepare("PRAGMA table_info(missions)").all().map(c => c.name);
@@ -830,7 +830,7 @@ async function api(req, res, url) {
   if (P === '/api/public' && M === 'GET') {
     return sj(200, {
       categories: db.prepare('SELECT * FROM categories WHERE enabled=1 ORDER BY sort').all().map(c => ({ ...c, missions: db.prepare(`SELECT m.*, p.name provider_name, p.slug provider_slug FROM missions m JOIN providers p ON p.id=m.provider_id WHERE m.category_id=? AND m.enabled=1 AND p.enabled=1 ORDER BY m.reward_cents DESC`).all(c.id) })),
-      providers: db.prepare('SELECT slug,name,kind,description,integration_type,wall_url FROM providers WHERE enabled=1').all(),
+      providers: db.prepare('SELECT slug,name,kind,description,integration_type,wall_url,postback_auth,offers_api_key FROM providers WHERE enabled=1').all().map(pv => ({ slug: pv.slug, name: pv.name, kind: pv.kind, description: pv.description, integration_type: pv.integration_type, wall_url: pv.wall_url, postback_auth: pv.postback_auth, offers_api: !!(pv.postback_auth === 'moonetix' && pv.offers_api_key) })),
       settings: publicSettings(), collective: collectivePublic(user ? user.id : null), leaderboard_weekly: leaderboard('weekly').slice(0, 10) });
   }
   if (P === '/api/collective' && M === 'GET') {
@@ -954,7 +954,42 @@ async function api(req, res, url) {
     }
     return sj(200, { url: wurl });
   }
-  if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(user), points: totalPoints(user.id) } : null, settings: publicSettings(), palier: palierInfo(user ? user.id : null) });
+    if (P === '/api/offers' && M === 'GET') {
+    if (!user) return sj(401, { error: 'Connexion requise.' });
+    const prov = db.prepare("SELECT * FROM providers WHERE enabled=1 AND postback_auth='moonetix' AND offers_api_key<>'' ORDER BY id LIMIT 1").get();
+    if (!prov) return sj(200, { configured: false, offers: [] });
+    let country = String((req.headers['cf-ipcountry'] || '')).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) { const al = String(req.headers['accept-language'] || '').match(/^([a-z]{2})/i); country = al ? al[1].toUpperCase() : 'FR'; }
+    const cacheKey = prov.id + ':' + user.id + ':' + country;
+    const hit = _offersCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 60000) return sj(200, { configured: true, offers: hit.data });
+    const base = (prov.api_url && /^https?:\/\//.test(prov.api_url.trim())) ? prov.api_url.trim() : 'https://api.moonetix.com/v1/offers';
+    const qs = new URLSearchParams({ user_id: String(user.id), country, ua: String(req.headers['user-agent'] || '') });
+    let data = null;
+    try {
+      const res = await fetch(base + (base.includes('?') ? '&' : '?') + qs.toString(), { headers: { Authorization: 'Bearer ' + prov.offers_api_key, Accept: 'application/json' }, signal: AbortSignal.timeout(10000), redirect: 'manual' });
+      data = await res.json();
+    } catch {}
+    if (!data || !data.ok || !Array.isArray(data.offers)) return sj(200, { configured: true, offers: [], error: 'source indisponible' });
+    const catMap = { game: 'jeux', survey: 'sondages', app: 'applications', website: 'offres', service: 'offres', store: 'offres', social: 'offres', community: 'offres', signup: 'offres', sweeps: 'offres', casino: 'offres', other: 'offres' };
+    const offers = data.offers.map(o => {
+      const payoutCents = Math.round((parseFloat(o.payout_usd) || 0) * 100);
+      const goalPts = g => { const gc = Math.round((parseFloat(g.payout_usd) || 0) * 100); return gc > 0 ? pointsFor(gc) : Math.max(0, Math.round(+g.reward || 0)); };
+      return {
+        id: o.id, title: String(o.title || ''), description: String(o.description || ''),
+        category: catMap[String(o.category || '').toLowerCase()] || 'offres',
+        thumbnail_url: String(o.thumbnail_url || ''), start_url: String(o.start_url || ''),
+        points: payoutCents > 0 ? pointsFor(payoutCents) : Math.max(0, Math.round(+o.reward || 0)),
+        payout_type: String(o.payout_type || 'fixed'),
+        revshare_label: o.payout_type === 'revshare' ? String((o.revshare && o.revshare.label) || '') : '',
+        goals: Array.isArray(o.goals) ? o.goals.map(g => ({ name: String(g.name || ''), points: goalPts(g), time_limit_hours: g.time_limit_hours ?? null })) : [],
+      };
+    });
+    if (_offersCache.size > 300) _offersCache.clear();
+    _offersCache.set(cacheKey, { at: Date.now(), data: offers });
+    return sj(200, { configured: true, offers });
+  }
+if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(user), points: totalPoints(user.id) } : null, settings: publicSettings(), palier: palierInfo(user ? user.id : null) });
   /* Connexion sociale : démarrage (redirection prestataire) puis callback */
   if (P.startsWith('/api/auth/oauth/') && M === 'GET' && !P.includes('/callback/')) {
     const pr = P.split('/').pop();
@@ -1276,8 +1311,8 @@ async function api(req, res, url) {
       if (itype === 'offerwall' && !wallUrl) return sj(400, { error: 'URL du mur d’offres requise pour ce type de fournisseur.' });
       if (itype === 'api' && !apiUrl) return sj(400, { error: 'URL de l’API requise pour ce type de fournisseur.' });
       if (ips && !ips.split(',').map(x => x.trim()).filter(Boolean).every(x => net.isIP(x))) return sj(400, { error: 'Liste d’IP autorisées invalide (adresses IP séparées par des virgules).' });
-      const id = db.prepare('INSERT INTO providers(slug,name,kind,description,enabled,postback_secret,payout_cents,validation_mode,integration_type,wall_url,api_url,api_key,postback_auth,allowed_ips,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(slug, name, str(body.kind, 40) || 'other', str(body.description, 2000), body.enabled ? 1 : 0, str(body.postback_secret, 200) || uid(16), Math.max(0, Math.round(+body.payout_cents || 0)), vmode, itype, wallUrl, apiUrl, str(body.api_key, 1000), pauth, ips, now()).lastInsertRowid;
+      const id = db.prepare('INSERT INTO providers(slug,name,kind,description,enabled,postback_secret,payout_cents,validation_mode,integration_type,wall_url,api_url,api_key,postback_auth,allowed_ips,offers_api_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(slug, name, str(body.kind, 40) || 'other', str(body.description, 2000), body.enabled ? 1 : 0, str(body.postback_secret, 200) || uid(16), Math.max(0, Math.round(+body.payout_cents || 0)), vmode, itype, wallUrl, apiUrl, str(body.api_key, 1000), pauth, ips, str(body.offers_api_key, 1000), now()).lastInsertRowid;
       audit(user.id, 'provider_create', slug + ' (' + itype + '/' + vmode + '/' + pauth + ')');
       return sj(201, { ok: true, id, note: 'Fournisseur créé. Postback : POST /api/postback/' + slug + ' (auth ' + pauth + ').' });
     }
@@ -1295,7 +1330,7 @@ async function api(req, res, url) {
       if (body.allowed_ips !== undefined) { const ips = str(body.allowed_ips, 1000).trim(); if (ips && !ips.split(',').map(x => x.trim()).filter(Boolean).every(x => net.isIP(x))) return sj(400, { error: 'Liste d’IP autorisées invalide.' }); }
       if (body.enabled !== undefined) db.prepare('UPDATE providers SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id);
       if (body.payout_cents !== undefined) db.prepare('UPDATE providers SET payout_cents=? WHERE id=?').run(Math.max(0, Math.round(+body.payout_cents || 0)), id);
-      for (const col of ['wall_url', 'api_url', 'api_key', 'allowed_ips']) if (body[col] !== undefined) db.prepare(`UPDATE providers SET ${col}=? WHERE id=?`).run(str(body[col], 2000), id);
+      for (const col of ['wall_url', 'api_url', 'api_key', 'allowed_ips', 'offers_api_key']) if (body[col] !== undefined) db.prepare(`UPDATE providers SET ${col}=? WHERE id=?`).run(str(body[col], 2000), id);
       if (body.integration_type) db.prepare('UPDATE providers SET integration_type=? WHERE id=?').run(['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions', id);
       if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip', 'cpx', 'moonetix'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
       if (body.validation_mode) db.prepare('UPDATE providers SET validation_mode=? WHERE id=?').run(body.validation_mode === 'manuel' ? 'manuel' : 'postback', id);
@@ -1473,6 +1508,7 @@ async function api(req, res, url) {
    reward_cents|amount|payout (montant en centimes ou €). Idempotent : un même identifiant externe
    ne peut jamais être crédité deux fois. Si la conversion n'existe pas encore (mur d'offres),
    elle est créée automatiquement pour l'utilisateur. */
+const _offersCache = new Map(); // offres API mises en cache 60 s par utilisateur/pays
 async function postback(req, res, slug) {
   const sj = (code, obj) => sendJson(res, code, obj, req);
   const body = await readBody(req);
@@ -1506,7 +1542,7 @@ async function postback(req, res, slug) {
   const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : ((body.reward !== undefined || (mode === 'moonetix' && body.amount !== undefined)) ? Math.max(0, Math.round(+mxReward || 0)) : null); // déjà en points (CPX amount_local / Moonetix reward)
   const amountUsdCents = body.amount_usd !== undefined ? Math.max(0, Math.round((parseFloat(body.amount_usd) || 0) * 100)) : (body.payout !== undefined ? Math.max(0, Math.round((parseFloat(body.payout) || 0) * 100)) : null); // revenu éditeur en centimes (CPX amount_usd / Moonetix payout)
   const faceCents = amountUsdCents !== null ? amountUsdCents : rewardFromBody;
-  const convPoints = amountLocal !== null ? amountLocal : pointsFor(faceCents);
+  const convPoints = (mode === 'moonetix' && amountUsdCents !== null) ? pointsFor(amountUsdCents) : (amountLocal !== null ? amountLocal : pointsFor(faceCents)); // Moonetix : points depuis payout (même calcul que l'API offres)
   let conv = extId ? db.prepare('SELECT * FROM conversions WHERE provider_id=? AND external_id=?').get(prov.id, extId) : null;
   if (!conv) {
     if (!extId || !userId || (!rewardFromBody && !amountLocal && !amountUsdCents)) return sj(404, { error: 'Conversion inconnue : identifiant, utilisateur et montant requis.' });
