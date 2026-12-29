@@ -1039,3 +1039,48 @@ test('Mur d’offres CPX : URL résolue côté serveur ({secure_hash} MD5 sans f
     assert.ok(appJs.includes('/api/offerwall/') && appJs.includes('data-wall'), 'le frontend résout l’URL du mur via le serveur');
   } finally { proc.kill(); }
 });
+
+test('Moonetix : lien signé HMAC (link salt) + postback HMAC tx:user:reward:status, payout en trésorerie, doublon et annulation', async () => {
+  const crypto = require('node:crypto');
+  const { proc, base } = await startServer(3216);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Moonetix', email: 'admin-mx@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueuse Moonetix', email: 'joueuse-mx@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const uid = r.body.user.id, utok = r.body.token;
+    r = await req(base, '/api/admin/users/' + uid, { method: 'POST', token: adminTok, body: { verify_email: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'moonetix-test', name: 'Moonetix Test', requires_cash_rewards: true, enabled: true, integration_type: 'offerwall', validation_mode: 'postback', postback_auth: 'moonetix', postback_secret: 'cle-postback-mx', api_key: 'sel-lien-mx', wall_url: 'https://wall.moonetix.com/abc123?user_id={USER_ID}&hash={HASH}' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+
+    r = await req(base, '/api/offerwall/moonetix-test/url', { token: utok });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const linkHash = crypto.createHmac('sha256', 'sel-lien-mx').update(String(uid)).digest('hex');
+    assert.ok(r.body.url.includes('user_id=' + uid) && r.body.url.includes('hash=' + linkHash), 'lien Moonetix signé HMAC(sel, uid) : ' + r.body.url);
+    assert.ok(!r.body.url.includes('sel-lien-mx') && !r.body.url.includes('cle-postback-mx'), 'aucun secret dans le lien');
+
+    const pbHash = (tx, reward, status) => crypto.createHmac('sha256', 'cle-postback-mx').update(tx + ':' + uid + ':' + reward + ':' + status).digest('hex');
+    const pb = (status, h) => fetch(base + '/api/postback/moonetix-test?tx=tx-mx-1&user=' + uid + '&reward=55&status=' + status + '&payout=1.00&hash=' + h).then(x => x.json().then(b => ({ s: x.status, b })));
+    let res = await pb('1', 'mauvais');
+    assert.equal(res.s, 401, 'mauvais HMAC refusé');
+    res = await pb('1', pbHash('tx-mx-1', '55', '1'));
+    assert.equal(res.s, 200, JSON.stringify(res.b));
+    let me = await req(base, '/api/me', { token: utok });
+    assert.equal(me.body.user.points, 55, 'reward Moonetix crédité en points');
+    let ov = await req(base, '/api/admin/overview', { token: adminTok });
+    assert.equal(ov.body.treasury_cents, 100, 'payout USD crédité en trésorerie');
+    res = await pb('1', pbHash('tx-mx-1', '55', '1'));
+    assert.equal(res.b.duplicate, true, 'rejeu idempotent');
+    res = await pb('2', pbHash('tx-mx-1', '55', '2'));
+    assert.equal(res.b.reversed, true, 'statut 2 = annulation Moonetix');
+    me = await req(base, '/api/me', { token: utok });
+    assert.equal(me.body.user.points, 0, 'points retirés après annulation');
+    ov = await req(base, '/api/admin/overview', { token: adminTok });
+    assert.equal(ov.body.treasury_cents, 0, 'revenu retiré après annulation');
+
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"'), 'UI Moonetix : option + champ sel de lien');
+  } finally { proc.kill(); }
+});

@@ -944,8 +944,14 @@ async function api(req, res, url) {
     const slug = decodeURIComponent(P.split('/')[3] || '');
     const prov = db.prepare("SELECT * FROM providers WHERE slug=? AND enabled=1 AND integration_type='offerwall'").get(slug);
     if (!prov || !prov.wall_url) return sj(404, { error: 'Mur d’offres introuvable.' });
-    let wurl = prov.wall_url.replaceAll('{user_id}', String(user.id)).replaceAll('{subid}', String(user.id));
+    let wurl = prov.wall_url.replaceAll('{user_id}', String(user.id)).replaceAll('{USER_ID}', String(user.id)).replaceAll('{subid}', String(user.id));
     if (wurl.includes('{secure_hash}')) wurl = wurl.replaceAll('{secure_hash}', crypto.createHash('md5').update(user.id + '-' + (prov.postback_secret || '')).digest('hex'));
+    if (wurl.includes('{HASH}')) {
+      const linkHash = prov.postback_auth === 'moonetix' && prov.api_key
+        ? crypto.createHmac('sha256', prov.api_key).update(String(user.id)).digest('hex') // Moonetix : HMAC(uid) avec le link salt
+        : crypto.createHash('md5').update(user.id + '-' + (prov.postback_secret || '')).digest('hex');
+      wurl = wurl.replaceAll('{HASH}', linkHash);
+    }
     return sj(200, { url: wurl });
   }
   if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(user), points: totalPoints(user.id) } : null, settings: publicSettings(), palier: palierInfo(user ? user.id : null) });
@@ -1264,7 +1270,7 @@ async function api(req, res, url) {
       const name = str(body.name, 120).trim() || slug;
       const itype = ['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions';
       const vmode = body.validation_mode === 'manuel' ? 'manuel' : 'postback';
-      const pauth = ['hmac', 'token', 'ip', 'cpx'].includes(body.postback_auth) ? body.postback_auth : 'hmac';
+      const pauth = ['hmac', 'token', 'ip', 'cpx', 'moonetix'].includes(body.postback_auth) ? body.postback_auth : 'hmac';
       const wallUrl = str(body.wall_url, 2000).trim(), apiUrl = str(body.api_url, 2000).trim(), ips = str(body.allowed_ips, 1000).trim();
       if (!validHttpUrl(wallUrl) || !validHttpUrl(apiUrl)) return sj(400, { error: 'URL invalide : préfixe http:// ou https:// requis.' });
       if (itype === 'offerwall' && !wallUrl) return sj(400, { error: 'URL du mur d’offres requise pour ce type de fournisseur.' });
@@ -1291,7 +1297,7 @@ async function api(req, res, url) {
       if (body.payout_cents !== undefined) db.prepare('UPDATE providers SET payout_cents=? WHERE id=?').run(Math.max(0, Math.round(+body.payout_cents || 0)), id);
       for (const col of ['wall_url', 'api_url', 'api_key', 'allowed_ips']) if (body[col] !== undefined) db.prepare(`UPDATE providers SET ${col}=? WHERE id=?`).run(str(body[col], 2000), id);
       if (body.integration_type) db.prepare('UPDATE providers SET integration_type=? WHERE id=?').run(['missions', 'offerwall', 'api'].includes(body.integration_type) ? body.integration_type : 'missions', id);
-      if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip', 'cpx'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
+      if (body.postback_auth) db.prepare('UPDATE providers SET postback_auth=? WHERE id=?').run(['hmac', 'token', 'ip', 'cpx', 'moonetix'].includes(body.postback_auth) ? body.postback_auth : 'hmac', id);
       if (body.validation_mode) db.prepare('UPDATE providers SET validation_mode=? WHERE id=?').run(body.validation_mode === 'manuel' ? 'manuel' : 'postback', id);
       if (body.postback_secret !== undefined && str(body.postback_secret, 500)) db.prepare('UPDATE providers SET postback_secret=? WHERE id=?').run(str(body.postback_secret, 500), id);
       audit(user.id, 'provider_update', 'provider ' + id); return sj(200, { ok: true });
@@ -1475,13 +1481,14 @@ async function postback(req, res, slug) {
   const prov = db.prepare('SELECT * FROM providers WHERE slug=? AND enabled=1').get(slug);
   if (!prov) return sj(404, { error: 'Fournisseur inconnu/inactif.' });
   const ip = clientIp(req);
-  const extId = String(body.external_id || body.transaction_id || body.trans_id || body.tx_id || '');
-  const userId = body.user_id || body.uid || '';
+  const extId = String(body.external_id || body.transaction_id || body.trans_id || body.tx_id || body.tx || '');
+  const userId = body.user_id || body.uid || body.user || '';
   const rawStatus = String(body.status || '').toLowerCase();
   const mode = prov.postback_auth || 'hmac';
   let authOk = false;
   if (!prov.postback_secret && mode !== 'ip') return sj(401, { error: 'Fournisseur mal configuré : secret postback manquant. Réauthentification refusée.' });
-  if (mode === 'cpx') authOk = !!prov.postback_secret && safeEq(body.hash || body.secure_hash || '', crypto.createHash('md5').update(extId + '-' + prov.postback_secret).digest('hex'));
+  if (mode === 'moonetix') authOk = !!prov.postback_secret && safeEq(body.hash || '', crypto.createHmac('sha256', prov.postback_secret).update(extId + ':' + userId + ':' + String(body.reward) + ':' + String(body.status)).digest('hex'));
+  else if (mode === 'cpx') authOk = !!prov.postback_secret && safeEq(body.hash || body.secure_hash || '', crypto.createHash('md5').update(extId + '-' + prov.postback_secret).digest('hex'));
   else if (mode === 'token') authOk = !!prov.postback_secret && safeEq(body.token || req.headers['x-postback-token'] || '', prov.postback_secret);
   else if (mode === 'ip') authOk = (prov.allowed_ips || '').split(',').map(x => x.trim()).filter(Boolean).includes(ip);
   else {
@@ -1495,8 +1502,8 @@ async function postback(req, res, slug) {
     return sj(401, { error: 'Authentification du postback refusée.' });
   }
   const rewardFromBody = Math.max(0, Math.round(body.reward_cents ?? body.amount_cents ?? body.payout_cents ?? ((body.reward_eur ?? body.payout ?? body.reward ?? 0) * 100)));
-  const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : null; // déjà en points (taux CPX)
-  const amountUsdCents = body.amount_usd !== undefined ? Math.max(0, Math.round((parseFloat(body.amount_usd) || 0) * 100)) : null; // revenu éditeur en centimes USD
+  const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : (body.reward !== undefined ? Math.max(0, Math.round(+body.reward || 0)) : null); // déjà en points (CPX amount_local / Moonetix reward)
+  const amountUsdCents = body.amount_usd !== undefined ? Math.max(0, Math.round((parseFloat(body.amount_usd) || 0) * 100)) : (body.payout !== undefined ? Math.max(0, Math.round((parseFloat(body.payout) || 0) * 100)) : null); // revenu éditeur en centimes (CPX amount_usd / Moonetix payout)
   const faceCents = amountUsdCents !== null ? amountUsdCents : rewardFromBody;
   const convPoints = amountLocal !== null ? amountLocal : pointsFor(faceCents);
   let conv = extId ? db.prepare('SELECT * FROM conversions WHERE provider_id=? AND external_id=?').get(prov.id, extId) : null;
