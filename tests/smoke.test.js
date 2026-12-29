@@ -1080,6 +1080,15 @@ test('Moonetix : lien signé HMAC (link salt) + postback HMAC tx:user:reward:sta
     ov = await req(base, '/api/admin/overview', { token: adminTok });
     assert.equal(ov.body.treasury_cents, 0, 'revenu retiré après annulation');
 
+    // Variante du template Moonetix lui-même : amount={reward} au lieu de reward=
+    const pbAmount = fetch(base + '/api/postback/moonetix-test?tx=tx-mx-2&user=' + uid + '&amount=33&status=1&payout=0.60&hash=' + pbHash('tx-mx-2', '33', '1')).then(x => x.json().then(b => ({ s: x.status, b })));
+    res = await pbAmount;
+    assert.equal(res.s, 200, JSON.stringify(res.b));
+    me = await req(base, '/api/me', { token: utok });
+    assert.equal(me.body.user.points, 33, 'amount= (template dashboard Moonetix) crédité en points');
+    ov = await req(base, '/api/admin/overview', { token: adminTok });
+    assert.equal(ov.body.treasury_cents, 60, 'payout crédité en trésorerie (variante amount)');
+
     const appJs = await (await fetch(base + '/app.js')).text();
     assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"'), 'UI Moonetix : option + champ sel de lien');
   } finally { proc.kill(); }

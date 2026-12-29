@@ -1487,7 +1487,7 @@ async function postback(req, res, slug) {
   const mode = prov.postback_auth || 'hmac';
   let authOk = false;
   if (!prov.postback_secret && mode !== 'ip') return sj(401, { error: 'Fournisseur mal configuré : secret postback manquant. Réauthentification refusée.' });
-  if (mode === 'moonetix') authOk = !!prov.postback_secret && safeEq(body.hash || '', crypto.createHmac('sha256', prov.postback_secret).update(extId + ':' + userId + ':' + String(body.reward) + ':' + String(body.status)).digest('hex'));
+  if (mode === 'moonetix') authOk = !!prov.postback_secret && safeEq(body.hash || '', crypto.createHmac('sha256', prov.postback_secret).update(extId + ':' + userId + ':' + String(body.reward !== undefined ? body.reward : body.amount) + ':' + String(body.status)).digest('hex')); // Moonetix : reward= ou amount= (template de leur dashboard)
   else if (mode === 'cpx') authOk = !!prov.postback_secret && safeEq(body.hash || body.secure_hash || '', crypto.createHash('md5').update(extId + '-' + prov.postback_secret).digest('hex'));
   else if (mode === 'token') authOk = !!prov.postback_secret && safeEq(body.token || req.headers['x-postback-token'] || '', prov.postback_secret);
   else if (mode === 'ip') authOk = (prov.allowed_ips || '').split(',').map(x => x.trim()).filter(Boolean).includes(ip);
@@ -1502,7 +1502,8 @@ async function postback(req, res, slug) {
     return sj(401, { error: 'Authentification du postback refusée.' });
   }
   const rewardFromBody = Math.max(0, Math.round(body.reward_cents ?? body.amount_cents ?? body.payout_cents ?? ((body.reward_eur ?? body.payout ?? body.reward ?? 0) * 100)));
-  const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : (body.reward !== undefined ? Math.max(0, Math.round(+body.reward || 0)) : null); // déjà en points (CPX amount_local / Moonetix reward)
+  const mxReward = body.reward !== undefined ? body.reward : body.amount; // Moonetix : reward (notre URL) ou amount (leur template dashboard)
+  const amountLocal = body.amount_local !== undefined ? Math.max(0, Math.round(+body.amount_local || 0)) : ((body.reward !== undefined || (mode === 'moonetix' && body.amount !== undefined)) ? Math.max(0, Math.round(+mxReward || 0)) : null); // déjà en points (CPX amount_local / Moonetix reward)
   const amountUsdCents = body.amount_usd !== undefined ? Math.max(0, Math.round((parseFloat(body.amount_usd) || 0) * 100)) : (body.payout !== undefined ? Math.max(0, Math.round((parseFloat(body.payout) || 0) * 100)) : null); // revenu éditeur en centimes (CPX amount_usd / Moonetix payout)
   const faceCents = amountUsdCents !== null ? amountUsdCents : rewardFromBody;
   const convPoints = amountLocal !== null ? amountLocal : pointsFor(faceCents);
