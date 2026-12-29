@@ -1139,3 +1139,54 @@ test('Moonetix Offers API : offres natives catégorisées, points depuis payout_
     assert.ok(appJs.includes('native-offers') && appJs.includes('offers_api_key') && !appJs.includes('Mission validée par le partenaire') && !appJs.includes('Offres partenaires'), 'UI : offres natives catégorisées, sans le mot partenaire');
   } finally { proc.kill(); stub.close(); }
 });
+
+test('ajout rapide : lien seul + points + catégorie par slug, photo, validation manuelle', async () => {
+  const { proc, base } = await startServer(3218);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Rapide', email: 'admin-rapide@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    // Fournisseur manuel prêt à l'emploi (créé au démarrage)
+    r = await req(base, '/api/admin/providers', { token: adminTok });
+    const prov = r.body.items.find(x => x.slug === 'ravencash-direct');
+    assert.ok(prov && prov.enabled && prov.validation_mode === 'manuel', 'fournisseur ajout direct présent et actif');
+    // Ajout rapide : lien seul, points, slug catégorie, photo
+    r = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { url: 'https://example.com/jeu-test', points: 110, category_slug: 'jeux', image_url: 'https://example.com/jeu.png', conditions: 'Atteindre le niveau 5' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.points, 110);
+    assert.equal(r.body.reward_cents, 200, '110 pts = 2,00 € au taux 55/€');
+    const mid = r.body.id;
+    // Visible dans le site, dans Jeux, avec sa photo et son nom détecté
+    r = await req(base, '/api/public');
+    const cat = r.body.categories.find(c => c.slug === 'jeux');
+    const m = cat && cat.missions.find(x => x.id === mid);
+    assert.ok(m, 'mission visible publiquement dans Jeux');
+    assert.equal(m.title, 'example.com');
+    assert.equal(m.image_url, 'https://example.com/jeu.png');
+    assert.equal(m.points, 110);
+    // Doublon : même lien = même mission, pas de copie
+    r = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { url: 'https://example.com/jeu-test', points: 110, category: 'jeux' } });
+    assert.equal(r.status, 200); assert.equal(r.body.id, mid); assert.equal(r.body.duplicate, true);
+    // Parcours joueur : démarrer -> terminé -> validation admin (revenu = valeur de la mission)
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueur Rapide', email: 'joueur-rapide@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const utok = r.body.token, uid = r.body.user.id;
+    r = await req(base, '/api/admin/users/' + uid, { method: 'POST', token: adminTok, body: { verify_email: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const treas0 = +(await req(base, '/api/admin/settings', { token: adminTok })).body.treasury_cents;
+    r = await req(base, '/api/missions/start', { method: 'POST', token: utok, body: { mission_id: mid } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.url, 'https://example.com/jeu-test');
+    const convId = r.body.conversion_id;
+    r = await req(base, `/api/conversions/${convId}/complete`, { method: 'POST', token: utok, body: {} });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, `/api/admin/conversions/${convId}`, { method: 'POST', token: adminTok, body: { action: 'validate' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, '/api/me', { token: utok });
+    assert.equal(r.body.user.points, 110, 'les 110 pts sont crédités après validation');
+    const treas1 = +(await req(base, '/api/admin/settings', { token: adminTok })).body.treasury_cents;
+    assert.equal(treas1 - treas0, 200, 'trésorerie +2,00 € (revenu de la mission)');
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('Ajout rapide') && appJs.includes('Points donnés') && appJs.includes('image_url') && appJs.includes('CAT_LABELS'), 'UI ajout rapide + photos + catégories courtes');
+  } finally { proc.kill(); }
+});

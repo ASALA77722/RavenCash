@@ -128,6 +128,8 @@ async function vHome(){
  ${missions.length ? `<h2 class="center">🎁 Missions du moment</h2><div class="grid g3">${missions.map(m=>`<div class="card mission-card"><h3>${esc(m.title)}</h3><div class="rowflex" style="justify-content:space-between;margin-top:auto"><span class="reward">⭐ ${fmtPts(m.points)} pts</span><a class="btn sm" href="#/missions">👀 Voir</a></div></div>`).join('')}</div>` : ''}`;
 }
 const CAT_ICONS = { videos:'📺', sondages:'📋', jeux:'🎮', visites:'🌐', offres:'🎁', applications:'📱' };
+const CAT_LABELS = { videos:'Vidéos', sondages:'Sondages', jeux:'Jeux', visites:'Visites', offres:'Offres', applications:'Applications' };
+const catLabel = c => CAT_LABELS[c.slug] || c.name;
 const catIcon = c => CAT_ICONS[c.slug] || '🎯';
 async function vMissions(){
  const pub = await getPublic();
@@ -138,10 +140,10 @@ async function vMissions(){
  ${ME?verifyBanner():`<div class="alert">👋 <a href="#/connexion">Connecte-toi</a> pour démarrer une mission.</div>`}
   ${pendingHtml}
   ${(pub.providers||[]).some(p=>p.postback_auth==='moonetix') ? (ME ? `<div id="native-offers"><p class="muted">⏳ Chargement des offres…</p></div>` : `<div id="native-offers"><div class="card muted">👋 <a href="#/connexion">Connecte-toi</a> pour voir les offres.</div></div>`) : ''}${(pub.providers||[]).filter(p=>p.integration_type==='offerwall' && p.wall_url && p.postback_auth!=='moonetix').map(p=>`<section><h2>🎁 Offres</h2>${ME?`<div class="card" style="padding:8px"><iframe title="Offres" data-wall="${esc(p.slug)}" src="${esc((p.wall_url||'').includes('{secure_hash}')||(p.wall_url||'').includes('{HASH}')?'':(p.wall_url||'').replaceAll('{user_id}',ME.id).replaceAll('{subid}',ME.id))}" style="width:100%;height:640px;border:0;border-radius:10px" loading="lazy"></iframe></div>`:`<div class="card muted">👋 Connecte-toi pour voir les offres.</div>`}</section>`).join('')}
- ${pub.categories.map(c=>`<section><h2 class="cat-title">${catIcon(c)} ${esc(c.name)}</h2>
+ ${pub.categories.map(c=>`<section><h2 class="cat-title">${catIcon(c)} ${esc(catLabel(c))}</h2>
  <div class="grid g3">${c.missions.map(m=>`<article class="card mission-card">
  
- <h3>${esc(m.title)}</h3><p class="muted" style="margin:0">${esc(m.description)}</p>
+ ${m.image_url?`<img src="${esc(m.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:120px;object-fit:cover;border-radius:8px" onerror="this.remove()">`:''}<h3>${esc(m.title)}</h3><p class="muted" style="margin:0">${esc(m.description)}</p>
  <p class="small muted">⏱️ ${esc(m.duration||'—')}<br> 📜 ${esc(m.conditions||'Conditions du partenaire')}</p>
  <div class="rowflex" style="justify-content:space-between;margin-top:auto"><span class="reward">⭐ ${fmtPts(m.points)} pts</span>
  <button class="btn sm" data-start="${m.id}">🚀 Démarrer</button></div></article>`).join('') || '<p class="muted">⏳ Rien pour le moment dans cette catégorie…</p>'}</div></section>`).join('')}`;
@@ -743,12 +745,19 @@ async function vAdmin(){
 } else if (tab==='missions'){
  const d = await api('/api/admin/missions'); const [p,c] = await Promise.all([api('/api/admin/providers'), api('/api/admin/categories')]);
  bodyHtml = `<div class="card"><h3>Missions</h3><div style="overflow-x:auto"><table><tr><th>Mission</th><th>Fournisseur</th><th>Catégorie</th><th>Récompense</th><th>État</th><th></th></tr>
- ${d.items.map(m=>`<tr><td>${esc(m.title)}</td><td>${esc(m.provider_name)}</td><td>${esc(m.category_name)}</td><td>${eur(m.reward_cents)}</td><td>${m.enabled?'<span class="badge paid">Active</span>':'<span class="badge rejected">Inactive</span>'}</td><td><button class="btn sm ghost" data-m="${m.id}">${m.enabled?'Désactiver':'Activer'}</button></td></tr>`).join('')}</table></div>
- <form id="f-mission" style="margin-top:16px"><h4>Nouvelle mission</h4>
- <label>Titre<input name="title" required></label><label>Fournisseur<select name="provider_id">${p.items.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
- <label>Catégorie<select name="category_id">${c.items.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
- <label>Valeur de la mission (€ partenaire) — donne autant de points à l'utilisateur<input name="reward" type="number" step="0.01" min="0.01" required></label>
- <label>Conditions affichées à l'utilisateur<input name="conditions"></label><label>Lien partenaire (macros acceptées : {user_id} {click_id})<input name="external_url" placeholder="https://partenaire.example/?uid={user_id}&click={click_id}"></label><button class="btn sm">Créer la mission</button></form></div>`;
+ ${d.items.map(m=>`<tr><td>${esc(m.title)}</td><td>${esc(m.provider_name)}</td><td>${esc(m.category_name)}</td><td>⭐ ${fmtPts(m.points)} pts<br><span class="small muted">${eur(m.reward_cents)}</span></td><td>${m.enabled?'<span class="badge paid">Active</span>':'<span class="badge rejected">Inactive</span>'}</td><td><button class="btn sm ghost" data-m="${m.id}">${m.enabled?'Désactiver':'Activer'}</button></td></tr>`).join('')}</table></div>
+ <form id="f-mission" style="margin-top:16px"><h4>⚡ Ajout rapide — jeu, sondage, appli…</h4>
+ <p class="small muted">Colle le lien, choisis la catégorie et les points : la mission apparaît tout de suite dans le site. Le nom peut rester vide (détecté depuis le lien). Tu peux aussi m’envoyer les liens en discussion, je les ajoute pour toi.</p>
+ <label>🔗 Lien du jeu / sondage<input name="external_url" required placeholder="https://… colle le lien ici"></label>
+ <label>Nom (optionnel)<input name="title" placeholder="Vide = détecté automatiquement"></label>
+ <label>Catégorie<select name="category_id">${[...c.items].sort((x,y)=>({jeux:0,sondages:1,applications:2,videos:3,offres:4,visites:5}[x.slug]??9)-({jeux:0,sondages:1,applications:2,videos:3,offres:4,visites:5}[y.slug]??9)).map(x=>`<option value="${x.id}">${esc((CAT_ICONS[x.slug]||'🎯')+' '+(CAT_LABELS[x.slug]||x.name))}</option>`).join('')}</select></label>
+ <label>⭐ Points donnés à l'utilisateur<input name="points" type="number" min="1" step="1" value="55" required></label>
+ <p class="small muted">55 pts = 1,00 € de revenu pour RavenCash au taux actuel. Si tu connais le revenu en €, donne-le-moi en discussion : je convertis.</p>
+ <label>🖼️ Photo (lien image, optionnel)<input name="image_url" placeholder="https://… (vide = sans photo)"></label>
+ <label>📜 Conditions affichées (optionnel)<input name="conditions" placeholder="Ex. : atteindre le niveau 5, terminer le sondage"></label>
+ <label>⏱️ Durée indicative (optionnel)<input name="duration" placeholder="Ex. : 2 min"></label>
+ <label>Fournisseur<select name="provider_id">${p.items.map(x=>`<option value="${x.id}"${x.validation_mode==='manuel'?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+ <button class="btn sm">➕ Ajouter dans le site</button></form></div>`;
  } else if (tab==='conversions'){
  const d = await api('/api/admin/conversions');
  bodyHtml = `<div class="card" style="overflow-x:auto"><h3>Conversions (validées, en attente, annulées)</h3><table><tr><th>#</th><th>Utilisateur</th><th>Mission</th><th>Fournisseur</th><th>Récompense</th><th>Revenu RavenCash</th><th>Statut</th><th>Actions</th></tr>
@@ -851,7 +860,7 @@ function bindAdminActions(redraw, gotoTab){ document.querySelectorAll('[data-got
   const fc=$('#f-cat'); if (fc) fc.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target);
  try{ await api('/api/admin/categories',{method:'POST',body:{name:f.get('name'),slug:f.get('slug')}}); PUB=null; redraw(); }catch(err){toast(err.message)} };
  const fm=$('#f-mission'); if (fm) fm.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target);
- try{ await api('/api/admin/missions',{method:'POST',body:{title:f.get('title'),provider_id:+f.get('provider_id'),category_id:+f.get('category_id'),reward_cents:Math.round(+f.get('reward')*100),conditions:f.get('conditions'),external_url:f.get('external_url')}}); PUB=null; redraw(); }catch(err){toast(err.message)} };
+ try{ const r=await api('/api/admin/missions',{method:'POST',body:{title:f.get('title'),provider_id:+f.get('provider_id'),category_id:+f.get('category_id'),points:+f.get('points'),conditions:f.get('conditions'),duration:f.get('duration'),external_url:f.get('external_url'),image_url:f.get('image_url')}}); PUB=null; toast(r.duplicate?'Déjà dans le site ✔️':'✅ Ajouté dans le site (+'+(r.points||0)+' pts)'); redraw(); }catch(err){toast('❌ '+err.message)} };
  const fs=$('#f-settings'); if (fs) fs.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target); const body={};
  body.treasury_cents=Math.round((+f.get('treasury_cents')||0)*100);
  body.withdraw_min_cents=Math.round(+f.get('withdraw_min_cents')||0);

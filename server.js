@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS categories(
 CREATE TABLE IF NOT EXISTS missions(
  id INTEGER PRIMARY KEY AUTOINCREMENT, provider_id INTEGER NOT NULL, category_id INTEGER NOT NULL,
  title TEXT NOT NULL, description TEXT DEFAULT '', reward_cents INTEGER NOT NULL, points INTEGER NOT NULL,
- conditions TEXT DEFAULT '', duration TEXT DEFAULT '', external_url TEXT DEFAULT '',
+ conditions TEXT DEFAULT '', duration TEXT DEFAULT '', external_url TEXT DEFAULT '', image_url TEXT DEFAULT '',
  enabled INTEGER NOT NULL DEFAULT 1, external_id TEXT DEFAULT '', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS conversions(
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, mission_id INTEGER NOT NULL,
@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   for (const [col, def] of addProv) if (!provCols.includes(col)) db.exec(`ALTER TABLE providers ADD COLUMN ${col} ${def}`);
   const misCols = db.prepare("PRAGMA table_info(missions)").all().map(c => c.name);
   if (!misCols.includes('external_id')) db.exec("ALTER TABLE missions ADD COLUMN external_id TEXT DEFAULT ''");
+  if (!misCols.includes('image_url')) db.exec("ALTER TABLE missions ADD COLUMN image_url TEXT DEFAULT ''");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_missions_ext ON missions(provider_id, external_id) WHERE external_id<>''");
   const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
   if (!userCols.includes('referral_code')) db.exec("ALTER TABLE users ADD COLUMN referral_code TEXT DEFAULT ''");
@@ -558,6 +559,11 @@ async function seed() {
       ['videos', 'Vidéos publicitaires', ''], ['sondages', 'Sondages rémunérés', ''],
       ['jeux', 'Jeux & applications', ''], ['visites', 'Visites de sites', ''], ['offres', 'Offres partenaires', '']];
     cats.forEach((c, i) => db.prepare('INSERT INTO categories(slug,name,icon,sort) VALUES(?,?,?,?)').run(c[0], c[1], c[2], i));
+  }
+  // Fournisseur « ajout direct » : jeux/sondages ajoutés à la main (validation par l'admin), prêt à l'emploi.
+  if (!db.prepare('SELECT id FROM providers WHERE slug=?').get('ravencash-direct')) {
+    db.prepare("INSERT INTO providers(slug,name,kind,description,enabled,payout_cents,validation_mode,integration_type,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run('ravencash-direct', 'RavenCash — jeux & sondages', 'other', 'Jeux, sondages et offres ajoutés directement par l’administrateur (liens envoyés en discussion ou collés dans l’administration). Validation manuelle dans Conversions.', 1, 0, 'manuel', 'missions', now());
   }
   const hasAdmin = db.prepare("SELECT COUNT(*) c FROM users WHERE role='admin'").get().c > 0;
   if (!hasAdmin && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
@@ -1349,15 +1355,41 @@ if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(u
     if (P.startsWith('/api/admin/categories/') && M === 'POST') { const id = +P.split('/')[4]; if (!db.prepare('SELECT id FROM categories WHERE id=?').get(id)) return sj(404, { error: 'Catégorie introuvable.' }); db.prepare('UPDATE categories SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id); audit(user.id, 'category_toggle', '' + id); return sj(200, { ok: true }); }
     if (P === '/api/admin/missions' && M === 'GET') return sj(200, { items: db.prepare('SELECT m.*, p.name provider_name, c.name category_name FROM missions m JOIN providers p ON p.id=m.provider_id JOIN categories c ON c.id=m.category_id ORDER BY m.id DESC').all() });
     if (P === '/api/admin/missions' && M === 'POST') {
-      const title = str(body.title, 160).trim(), reward = Math.round(+body.reward_cents || 0);
-      if (!title) return sj(400, { error: 'Titre de mission requis.' });
-      if (reward <= 0) return sj(400, { error: 'Récompense invalide : montant strictement positif requis.' });
-      if (!db.prepare('SELECT id FROM providers WHERE id=?').get(+body.provider_id)) return sj(400, { error: 'Fournisseur introuvable.' });
-      if (!db.prepare('SELECT id FROM categories WHERE id=?').get(+body.category_id)) return sj(400, { error: 'Catégorie introuvable.' });
-      if (!validHttpUrl(str(body.external_url, 2000).trim())) return sj(400, { error: 'Lien partenaire invalide : préfixe http:// ou https:// requis.' });
-      const id = db.prepare('INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,conditions,duration,external_url,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
-        .run(+body.provider_id, +body.category_id, title, str(body.description, 2000), reward, pointsFor(reward), str(body.conditions, 1000), str(body.duration, 80), str(body.external_url, 2000).trim(), now()).lastInsertRowid;
-      audit(user.id, 'mission_create', title); return sj(201, { ok: true, id });
+      // Ajout rapide : points OU €, category_slug OU category_id, url OU external_url,
+      // fournisseur manuel par défaut. Envoi unique depuis la discussion ou l’administration.
+      const extUrl = str(body.external_url || body.url || '', 2000).trim();
+      let title = str(body.title, 160).trim();
+      if (!title && extUrl && validHttpUrl(extUrl)) { try { title = new URL(extUrl).hostname.replace(/^www\./, ''); } catch {} }
+      let reward = Math.round(+body.reward_cents || ((+body.reward_eur || 0) * 100) || 0);
+      const wantPoints = Math.max(0, Math.round(+body.points || 0));
+      const derivedReward = wantPoints > 0 ? Math.max(1, Math.round(wantPoints * 100 / pointsRate())) : 0;
+      if (reward <= 0) reward = derivedReward;
+      if (!title) return sj(400, { error: 'Titre requis (ou colle un lien : le nom sera détecté).' });
+      if (reward <= 0) return sj(400, { error: 'Montant invalide : donne des points (ex. 55) ou un revenu en €.' });
+      let provId = +body.provider_id || 0;
+      if (!provId || !db.prepare('SELECT id FROM providers WHERE id=?').get(provId)) {
+        const mp = db.prepare("SELECT id FROM providers WHERE slug='ravencash-direct'").get() || db.prepare("SELECT id FROM providers WHERE validation_mode='manuel' ORDER BY id LIMIT 1").get();
+        if (!mp) return sj(400, { error: 'Fournisseur introuvable : crée d’abord un fournisseur de type « Missions — validation manuelle ».' });
+        provId = mp.id;
+      }
+      let catId = +body.category_id || 0;
+      if (!catId || !db.prepare('SELECT id FROM categories WHERE id=?').get(catId)) {
+        const slug = str(body.category_slug || body.category || '', 64).trim().toLowerCase();
+        const cat = (slug && db.prepare('SELECT id FROM categories WHERE slug=?').get(slug)) || db.prepare("SELECT id FROM categories WHERE slug='offres'").get() || db.prepare('SELECT id FROM categories ORDER BY sort LIMIT 1').get();
+        if (!cat) return sj(400, { error: 'Catégorie introuvable.' });
+        catId = cat.id;
+      }
+      if (!validHttpUrl(extUrl)) return sj(400, { error: 'Lien invalide : préfixe http:// ou https:// requis.' });
+      const imgUrl = str(body.image_url || '', 2000).trim();
+      if (!validHttpUrl(imgUrl)) return sj(400, { error: 'Lien de la photo invalide : préfixe http:// ou https:// requis.' });
+      if (extUrl) {
+        const dup = db.prepare('SELECT id, points, reward_cents FROM missions WHERE provider_id=? AND external_url=? AND title=? ORDER BY id LIMIT 1').get(provId, extUrl, title);
+        if (dup) return sj(200, { ok: true, id: dup.id, points: dup.points, reward_cents: dup.reward_cents, duplicate: true });
+      }
+      const pts = (derivedReward > 0 && reward === derivedReward) ? wantPoints : pointsFor(reward);
+      const id = db.prepare('INSERT INTO missions(provider_id,category_id,title,description,reward_cents,points,conditions,duration,external_url,image_url,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+        .run(provId, catId, title, str(body.description, 2000), reward, pts, str(body.conditions, 1000), str(body.duration, 80), extUrl, imgUrl, now()).lastInsertRowid;
+      audit(user.id, 'mission_create', title); return sj(201, { ok: true, id, points: pts, reward_cents: reward });
     }
     if (P.startsWith('/api/admin/missions/') && M === 'POST') { const id = +P.split('/')[4]; if (!db.prepare('SELECT id FROM missions WHERE id=?').get(id)) return sj(404, { error: 'Mission introuvable.' }); db.prepare('UPDATE missions SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id); audit(user.id, 'mission_toggle', '' + id); return sj(200, { ok: true }); }
     if (P === '/api/admin/conversions' && M === 'GET') return sj(200, { items: db.prepare(`SELECT c.*, u.email, m.title, p.name provider_name FROM conversions c JOIN users u ON u.id=c.user_id JOIN missions m ON m.id=c.mission_id JOIN providers p ON p.id=c.provider_id ORDER BY c.id DESC LIMIT 200`).all() });
@@ -1371,7 +1403,7 @@ if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(u
       }
       if (body.action === 'validate' && c.status === 'pending') {
         const prov = db.prepare('SELECT * FROM providers WHERE id=?').get(c.provider_id);
-        const r = validateConversion(c, +body.revenue_cents || (prov ? prov.payout_cents : 0));
+        const r = validateConversion(c, +body.revenue_cents || c.reward_cents || (prov ? prov.payout_cents : 0));
         audit(user.id, 'conversion_validate', 'conv ' + id); return sj(200, r);
       }
       return sj(400, { error: 'Action impossible dans cet état.' });
