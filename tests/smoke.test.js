@@ -1090,6 +1090,6 @@ test('Moonetix : lien signé HMAC (link salt) + postback HMAC tx:user:reward:sta
     assert.equal(ov.body.treasury_cents, 60, 'payout crédité en trésorerie (variante amount)');
 
     const appJs = await (await fetch(base + '/app.js')).text();
-    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt'), 'UI Moonetix : option + champ sel de lien + bouton Modifier + formulaire inline gardé');
+    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt') && appJs.includes('data-wall-link') && appJs.includes('Offres partenaires') && !appJs.includes('<h2>🎁 ${esc(p.name)}</h2>'), 'UI Moonetix : boutons + marque blanche (nom partenaire masqué)');
   } finally { proc.kill(); }
 });

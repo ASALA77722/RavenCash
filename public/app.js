@@ -137,7 +137,7 @@ async function vMissions(){
  $('#app').innerHTML = `<h1>🎯 Missions</h1><p class="muted">✅ Mission validée par le partenaire = ⭐ des points pour le classement.</p>
  ${ME?verifyBanner():`<div class="alert">👋 <a href="#/connexion">Connecte-toi</a> pour démarrer une mission.</div>`}
   ${pendingHtml}
-  ${(pub.providers||[]).filter(p=>p.integration_type==='offerwall' && p.wall_url).map(p=>`<section><h2>🎁 ${esc(p.name)}</h2>${ME?`<div class="card" style="padding:8px"><iframe title="Offres ${esc(p.name)}" data-wall="${esc(p.slug)}" src="${esc((p.wall_url||'').includes('{secure_hash}')||(p.wall_url||'').includes('{HASH}')?'':(p.wall_url||'').replaceAll('{user_id}',ME.id).replaceAll('{subid}',ME.id))}" style="width:100%;height:640px;border:0;border-radius:10px" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe></div>`:`<div class="card muted">👋 Connecte-toi pour voir les offres.</div>`}</section>`).join('')}
+  ${(pub.providers||[]).filter(p=>p.integration_type==='offerwall' && p.wall_url).map(p=>`<section><h2>🎁 Offres partenaires</h2>${ME?`<div class="card" style="padding:8px"><iframe title="Offres partenaires" data-wall="${esc(p.slug)}" src="${esc((p.wall_url||'').includes('{secure_hash}')||(p.wall_url||'').includes('{HASH}')?'':(p.wall_url||'').replaceAll('{user_id}',ME.id).replaceAll('{subid}',ME.id))}" style="width:100%;height:640px;border:0;border-radius:10px" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe><a class="btn ghost" data-wall-link="${esc(p.slug)}" href="#" target="_blank" rel="noopener" style="margin-top:10px">🎁 Ouvrir les offres partenaires ↗</a></div>`:`<div class="card muted">👋 Connecte-toi pour voir les offres.</div>`}</section>`).join('')}
  ${pub.categories.map(c=>`<section><h2 class="cat-title">${catIcon(c)} ${esc(c.name)}</h2>
  <div class="grid g3">${c.missions.map(m=>`<article class="card mission-card">
  <div><span class="badge">Partenaire · ${esc(m.provider_name)}</span></div>
@@ -145,7 +145,7 @@ async function vMissions(){
  <p class="small muted">⏱️ ${esc(m.duration||'—')}<br> 📜 ${esc(m.conditions||'Conditions du partenaire')}</p>
  <div class="rowflex" style="justify-content:space-between;margin-top:auto"><span class="reward">⭐ ${fmtPts(m.points)} pts</span>
  <button class="btn sm" data-start="${m.id}">🚀 Démarrer</button></div></article>`).join('') || '<p class="muted">⏳ Rien pour le moment dans cette catégorie…</p>'}</div></section>`).join('')}`;
- document.querySelectorAll('[data-wall]').forEach(async f=>{ try{ const r=await api('/api/offerwall/'+encodeURIComponent(f.dataset.wall)+'/url'); if(r && r.url) f.src=r.url; }catch{} });
+ document.querySelectorAll('[data-wall],[data-wall-link]').forEach(async f=>{ try{ const slug=f.dataset.wall||f.dataset.wallLink; const r=await api('/api/offerwall/'+encodeURIComponent(slug)+'/url'); if(r && r.url){ if(f.dataset.wall) f.src=r.url; else f.href=r.url; } }catch{} });
  document.querySelectorAll('[data-done]').forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent='Envoi…';
  try{ const r=await api(`/api/conversions/${b.dataset.done}/complete`,{method:'POST',body:{}}); toast(r.message); vMissions(); }
  catch(e){ toast(e.message); b.disabled=false; } });
