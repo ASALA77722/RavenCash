@@ -182,7 +182,7 @@ async function vLeaderboard(){
  <p class="muted small center" style="margin-top:12px">${hasBonus ? `Podium : 1er <strong>${eur(bonuses[0])}</strong> · 2e <strong>${eur(bonuses[1])}</strong> · 3e <strong>${eur(bonuses[2])}</strong> — dons discrétionnaires, sans garantie (voir les conditions).` : 'Aucune donation de podium configurée pour cette période : seuls les points de missions validées comptent.'}</p>
  <div class="alert">👥 <strong>Défi collectif :</strong> débloquelez ensemble les 1 000 prix du <a href="#/collectif"><strong>classement collectif</strong></a> →</div>
  ${podium.length?`<div class="podium">${podium.map(p=>`<div class="pod ${p.rank===1?'first':''}"><div class="place">${medalEmoji(p.rank)||p.rank}</div><strong>${esc(p.name)}</strong><br><span class="pts">${fmtPts(p.points)} pts</span>${bonuses[p.rank-1]>0?`<br><span class="muted small">Don possible : ${eur(bonuses[p.rank-1])}</span>`:''}</div>`).join('')}</div>`:''}
- <div class="card"><table><tr><th>#</th><th>Joueur</th><th>Points</th></tr>
+ <div class="card" style="overflow-x:auto"><table><tr><th>#</th><th>Joueur</th><th>Points</th></tr>
  ${d.rows.slice(0,20).map(r=>`<tr ${ME&&r.user_id===ME.id?'style="background:#14251a"':''}><td>${medalEmoji(r.rank)} ${r.rank}</td><td>${esc(r.name)}${ME&&r.user_id===ME.id?' (vous)':''}</td><td><strong>${fmtPts(r.points)}</strong></td></tr>`).join('') || '<tr><td colspan="3" class="muted">⏳ Aucune mission validée pour le moment…</td></tr>'}
  </table></div>
  ${mineLine}`;
@@ -678,7 +678,7 @@ async function vAdmin(){
  <div class="card stat"><span>Retraits payés</span><b>${eur(d.paid_out_cents)}</b></div>
  <div class="card stat"><span>Sommes dues aux utilisateurs</span><b>${eur(d.owed_cents)}</b></div>
  <div class="card stat"><span>Utilisateurs · Conversions en attente · Retraits en attente</span><b>${d.users} · ${d.pending_conversions} · ${d.pending_withdrawals}</b></div></div>
- <div class="card" style="margin-top:16px"><h3>Anomalies / fraude potentielle (${d.anomalies.length})</h3>
+ <div class="card" style="margin-top:16px;overflow-x:auto"><h3>Anomalies / fraude potentielle (${d.anomalies.length})</h3>
  ${d.anomalies.length?`<table><tr><th>Email</th><th>IP d'inscription</th><th>Appareil</th><th>Inscrit le</th></tr>${d.anomalies.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.signup_ip)}</td><td class="small">${esc((a.device_id||'').slice(0,12))}…</td><td>${dateFR(a.created_at)}</td></tr>`).join('')}</table>`:'<p class="muted">Aucune anomalie détectée (comptes multiples par IP/appareil).</p>'}</div>`;
  } else if (tab==='users'){
  const d = await api('/api/admin/users');

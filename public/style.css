@@ -415,3 +415,44 @@ nav#mainnav a.btn:hover{color:#0c0e11}
 .legal-body p{margin:0 0 10px}
 .legal-body ul{margin:4px 0 12px 18px}
 .legal-body li{margin-bottom:4px}
+
+/* ===== R12 : adaptation mobile réelle ===== */
+/* Garde-fou anti-débordement horizontal (clip préserve le header sticky) */
+html,body{overflow-x:hidden;overflow-x:clip}
+img,svg,iframe{max-width:100%}
+@media (max-width:760px){
+  /* Corbeaux discrets sur téléphone : ils ne masquent plus le contenu */
+  .raven-peek{width:52px;opacity:.85}
+  .raven-peek.pos2{width:60px}
+  /* iOS : police >= 16px dans les champs = pas de zoom automatique au focus */
+  input,select,textarea{font-size:16px}
+  /* Zones tactiles confortables */
+  .btn{min-height:44px;padding:12px 18px}
+  .btn.sm{min-height:38px;padding:9px 13px}
+  .burger{min-height:42px;padding:8px 14px}
+  .tabs{flex-wrap:wrap;max-width:100%}
+  .tabs .tab{min-height:40px;padding:10px 14px}
+  .card{padding:16px}
+  table{font-size:13.5px}
+  th,td{padding:8px 6px;overflow-wrap:anywhere}
+  .topbar{gap:12px;padding:10px 14px}
+  .logo{font-size:18px}
+  .logo-svg{width:34px;height:34px}
+  .hero{padding:18px 4px 4px}
+  .admin-menu{flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .admin-menu button{white-space:nowrap}
+  iframe[data-wall]{height:72vh!important}
+  .legal-overlay{padding:10px}
+  .legal-box{padding:18px}
+}
+@media (max-width:520px){
+  main{padding:18px 12px 44px}
+  .podium{gap:8px}
+  .pod{padding:14px 6px;overflow-wrap:anywhere}
+  .pod .place{width:36px;height:36px;font-size:15px}
+  .pod .pts{font-size:13.5px}
+  .hero h1{font-size:27px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+}
