@@ -700,14 +700,14 @@ async function vAdmin(){
       } else if (tab==='providers'){
         const [p,c] = await Promise.all([api('/api/admin/providers'), api('/api/admin/categories')]);
         const typeLabel = x => x.integration_type==='offerwall' ? 'Mur d\u2019offres' : x.integration_type==='api' ? 'API synchronisée' : x.validation_mode==='manuel' ? 'Missions (validation manuelle)' : 'Missions (postback)';
-        bodyHtml = `<div class="grid g2"><div class="card"><h3>Fournisseurs publicitaires</h3><p class="muted small">RavenCash accueille tous les types de partenaires (uniquement s\u2019ils autorisent explicitement les récompenses en argent réel) :<br>
+        window.__provCache=Object.fromEntries(p.items.map(x=>[x.id,x])); bodyHtml = `<div class="grid g2"><div class="card"><h3>Fournisseurs publicitaires</h3><p class="muted small">RavenCash accueille tous les types de partenaires (uniquement s\u2019ils autorisent explicitement les récompenses en argent réel) :<br>
         \u2022 <strong>Missions + postback automatique</strong> : le réseau confirme chaque conversion (HMAC, token secret, IP autorisées ou signature CPX Research).<br>
         \u2022 <strong>Missions + manuel</strong> : vous vérifiez puis validez dans « Conversions ».<br>
         \u2022 <strong>Mur d\u2019offres</strong> : leur page d\u2019offres s\u2019affiche intégrée dans Missions (URL avec <code>{user_id}</code>), les gains reviennent par postback.<br>
         \u2022 <strong>API</strong> : leurs offres sont synchronisées automatiquement dans vos missions (format JSON : tableau ou <code>{offers:[...]}</code> avec id, title, reward_cents).</p>
         ${p.items.map(x=>`<div class="notif"><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="badge ${x.enabled?'paid':'rejected'}">${x.enabled?'Actif':'Désactivé'}</span> <span class="badge gold">${typeLabel(x)}</span><br><span class="small muted">${esc(x.slug)} · revenu/conversion : ${eur(x.payout_cents)} · auth postback : ${esc(x.postback_auth||'hmac')}<br>Postback : <code>GET|POST /api/postback/${esc(x.slug)}</code> · secret : <code>${esc(x.postback_secret)}</code></span></div>
-        <div class="rowflex">${x.integration_type==='api'?`<button class="btn sm ghost" data-sync="${x.id}">Synchroniser</button>`:''}<button class="btn sm ghost" data-p="${x.id}" data-a="toggle">${x.enabled?'Désactiver':'Activer'}</button></div></div>`).join('')}
-        <form id="f-provider" style="margin-top:16px"><h4>Ajouter un fournisseur</h4>
+        <div class="rowflex">${x.integration_type==='api'?`<button class="btn sm ghost" data-sync="${x.id}">Synchroniser</button>`:''}<button class="btn sm ghost" data-e="${x.id}">Modifier</button><button class="btn sm ghost" data-p="${x.id}" data-a="toggle">${x.enabled?'Désactiver':'Activer'}</button></div></div>`).join('')}
+        <form id="f-provider" style="margin-top:16px"><h4 id="prov-form-title">Ajouter un fournisseur</h4>
         <label>Slug (unique)<input name="slug" required placeholder="ex-mon-reseau"></label><label>Nom<input name="name" required></label>
         <label>Type d\u2019intégration<select name="integration_type" id="prov-type">
           <option value="manuel">Missions — validation manuelle par moi</option>
@@ -721,7 +721,7 @@ async function vAdmin(){
         <label>Authentification du postback<select name="postback_auth" id="prov-auth"><option value="hmac">Signature HMAC-SHA256 (recommandé)</option><option value="token">Token secret</option><option value="ip">IP autorisées uniquement</option><option value="cpx">CPX Research (hash MD5 trans_id, postback GET)</option><option value="moonetix">Moonetix (HMAC-SHA256, postback GET)</option></select></label>
         <div id="row-ips" style="display:none"><label>IP autorisées (séparées par des virgules)<input name="allowed_ips" placeholder="203.0.113.10, 198.51.100.4"></label></div>
         <label style="font-weight:400"><input type="checkbox" name="cash" checked style="width:auto"> Le fournisseur autorise explicitement les récompenses en argent réel</label>
-        <button class="btn sm">Ajouter le fournisseur</button><div id="p-result"></div></form></div>
+        <button class="btn sm" id="prov-submit">Ajouter le fournisseur</button><div id="p-result"></div></form></div>
         <div class="card"><h3>Colonnes / catégories de missions</h3>
         ${c.items.map(x=>`<div class="notif"><div style="flex:1"><strong>${esc(x.name)}</strong> <span class="badge ${x.enabled?'paid':'rejected'}">${x.enabled?'Visible':'Masquée'}</span></div><button class="btn sm ghost" data-c="${x.id}">${x.enabled?'Masquer':'Afficher'}</button></div>`).join('')}
         <form id="f-cat" style="margin-top:14px"><label>Nouvelle catégorie — nom<input name="name" required></label><label>Slug<input name="slug" required placeholder="nouvelle-cat"></label><button class="btn sm">Ajouter la colonne</button></form></div></div>`;
@@ -813,8 +813,11 @@ function bindAdminActions(redraw, gotoTab){ document.querySelectorAll('[data-got
  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=async()=>{ await api('/api/admin/missions/'+b.dataset.m,{method:'POST',body:{enabled:b.textContent.includes('Désactiver')?false:true}}); PUB=null; redraw(); });
  document.querySelectorAll('[data-cv]').forEach(b=>b.onclick=async()=>{ try{ await api('/api/admin/conversions/'+b.dataset.cv,{method:'POST',body:{action:b.dataset.a}}); toast('Conversion mise à jour'); redraw(); }catch(e){toast(e.message)} });
  document.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{ try{ await api('/api/admin/withdrawals/'+b.dataset.w,{method:'POST',body:{action:b.dataset.a}}); toast('Retrait mis à jour'); redraw(); }catch(e){toast(e.message)} });
- const fp=$('#f-provider'); if (fp) fp.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target); const t=f.get('integration_type');
-    try{ await api('/api/admin/providers',{method:'POST',body:{slug:f.get('slug'),name:f.get('name'),payout_cents:Math.round(+f.get('payout')*100),requires_cash_rewards:f.get('cash')==='on',enabled:t==='manuel',validation_mode:t==='manuel'?'manuel':'postback',integration_type:t==='manuel'?'missions':t,wall_url:f.get('wall_url'),api_url:f.get('api_url'),api_key:f.get('api_key'),postback_auth:f.get('postback_auth'),postback_secret:f.get('postback_secret')||undefined,api_key:f.get('link_salt')||undefined,allowed_ips:f.get('allowed_ips')}}); PUB=null; toast('Fournisseur ajouté'); redraw(); }
+ const fp=$('#f-provider'); let editingProv=null; const setProvMode=(id)=>{ editingProv=id; const tt=$('#prov-form-title'), sb=$('#prov-submit'), sl=fp?fp.querySelector('[name=slug]'):null; if(tt) tt.textContent=id?'Modifier le fournisseur':'Ajouter un fournisseur'; if(sb) sb.textContent=id?'Enregistrer les modifications':'Ajouter le fournisseur'; if(sl){ if(id) sl.setAttribute('readonly',''); else sl.removeAttribute('readonly'); } }; if (fp) fp.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target); const t=f.get('integration_type');
+    try{ const pl={payout_cents:Math.round(+f.get('payout')*100),validation_mode:t==='manuel'?'manuel':'postback',integration_type:t==='manuel'?'missions':t,wall_url:f.get('wall_url'),api_url:f.get('api_url'),postback_auth:f.get('postback_auth'),api_key:f.get('link_salt')||f.get('api_key')||'',allowed_ips:f.get('allowed_ips')}; if(f.get('postback_secret')) pl.postback_secret=f.get('postback_secret');
+    if(editingProv){ await api('/api/admin/providers/'+editingProv,{method:'POST',body:pl}); toast('Fournisseur mis à jour'); }
+    else{ pl.slug=f.get('slug'); pl.name=f.get('name'); pl.requires_cash_rewards=f.get('cash')==='on'; pl.enabled=t==='manuel'; if(!pl.api_key) pl.api_key=undefined; await api('/api/admin/providers',{method:'POST',body:pl}); toast('Fournisseur ajouté'); }
+    PUB=null; redraw(); }
     catch(err){ $('#p-result').innerHTML=`<div class="alert err">${esc(err.message)}</div>`; } };
   const pt=$('#prov-type'); const updProvRows=()=>{ if(!pt) return; const v=pt.value;
     const w=$('#row-wall'), a=$('#row-api'), ips=$('#row-ips'), au=$('#prov-auth');
@@ -822,6 +825,7 @@ function bindAdminActions(redraw, gotoTab){ document.querySelectorAll('[data-got
     if(a) a.style.display = v==='api' ? '' : 'none';
     if(ips && au) ips.style.display = au.value==='ip' ? '' : 'none'; };
   if (pt) { pt.onchange=updProvRows; const au=$('#prov-auth'); if(au) au.onchange=updProvRows; updProvRows(); }
+  document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{ const x=(window.__provCache||{})[b.dataset.e]; if(!x||!fp) return; const set=(n,v)=>{ const el=fp.querySelector('input[name="'+n+'"],textarea[name="'+n+'"]'); if(el) el.value=v==null?'':String(v); }; set('slug',x.slug); set('name',x.name); const ts=fp.querySelector('[name=integration_type]'); if(ts) ts.value=x.validation_mode==='manuel'?'manuel':x.integration_type; set('wall_url',x.wall_url); set('link_salt',x.api_key); set('api_url',x.api_url); set('api_key',x.api_key); set('payout',x.payout_cents?x.payout_cents/100:'0.50'); set('postback_secret',x.postback_secret); set('allowed_ips',x.allowed_ips); const au=fp.querySelector('[name=postback_auth]'); if(au) au.value=x.postback_auth||'hmac'; updProvRows(); setProvMode(x.id); fp.scrollIntoView({behavior:'smooth',block:'center'}); toast('Fournisseur chargé : modifie les champs puis enregistre.'); });
   document.querySelectorAll('[data-sync]').forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent='Synchro…';
     try{ const r=await api('/api/admin/providers/'+b.dataset.sync+'/sync',{method:'POST',body:{}}); PUB=null; toast(r.message); redraw(); }
     catch(err){ toast(err.message); b.disabled=false; b.textContent='Synchroniser'; } });
