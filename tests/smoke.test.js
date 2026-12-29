@@ -1090,7 +1090,7 @@ test('Moonetix : lien signé HMAC (link salt) + postback HMAC tx:user:reward:sta
     assert.equal(ov.body.treasury_cents, 60, 'payout crédité en trésorerie (variante amount)');
 
     const appJs = await (await fetch(base + '/app.js')).text();
-    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt') && appJs.includes('native-offers') && !appJs.includes('data-wall-link') && !appJs.includes('Offres partenaires') && !appJs.includes('<h2>🎁 ${esc(p.name)}</h2>') && !appJs.includes('sandbox="allow-scripts allow-same-origin'), 'UI Moonetix : offres natives, plus de bouton ni de nom de réseau affiché');
+    assert.ok(appJs.includes('value="moonetix"') && appJs.includes('name="link_salt"') && appJs.includes('data-e=') && appJs.includes('Modifier le fournisseur') && appJs.includes('data-sfid') && appJs.includes('Colle d’abord ton link salt') && appJs.includes('native-offers') && appJs.includes("x.postback_auth==='moonetix'") && !appJs.includes('data-wall-link') && !appJs.includes('Offres partenaires') && !appJs.includes('<h2>🎁 ${esc(p.name)}</h2>') && !appJs.includes('sandbox="allow-scripts allow-same-origin'), 'UI Moonetix : offres natives, formulaire réservé à Moonetix, plus de bouton');
   } finally { proc.kill(); }
 });
 
