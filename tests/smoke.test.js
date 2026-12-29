@@ -1012,3 +1012,30 @@ test('Code administrateur : ADMIN_CODE crée un admin vérifié à l’inscripti
     assert.equal(rr.status, 400, 'code fourni mais aucun ADMIN_CODE configuré : refusé');
   } finally { s2.proc.kill(); }
 });
+
+test('Mur d’offres CPX : URL résolue côté serveur ({secure_hash} MD5 sans fuite du secret)', async () => {
+  const crypto = require('node:crypto');
+  const { proc, base } = await startServer(3215);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Mur', email: 'admin-mur@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'cpx-mur', name: 'CPX Mur', requires_cash_rewards: true, enabled: true, integration_type: 'offerwall', validation_mode: 'postback', postback_auth: 'cpx', postback_secret: 'secret-mur-test', wall_url: 'https://offer.cpx-research.com/index.php?app_id=999&ext_user_id={user_id}&secure_hash={secure_hash}' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueuse Mur', email: 'joueuse-mur@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const utok = r.body.token, uid = r.body.user.id;
+    r = await req(base, '/api/offerwall/cpx-mur/url', { token: utok });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const expectedHash = crypto.createHash('md5').update(uid + '-secret-mur-test').digest('hex');
+    assert.ok(r.body.url.includes('ext_user_id=' + uid), 'user_id remplacé : ' + r.body.url);
+    assert.ok(r.body.url.includes('secure_hash=' + expectedHash), 'secure_hash CPX = MD5(uid-secret)');
+    assert.ok(!r.body.url.includes('secret-mur-test'), 'le secret ne fuit jamais dans l’URL');
+    r = await req(base, '/api/offerwall/cpx-mur/url');
+    assert.equal(r.status, 401, 'mur réservé aux utilisateurs connectés');
+    r = await req(base, '/api/offerwall/inconnu/url', { token: utok });
+    assert.equal(r.status, 404);
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('/api/offerwall/') && appJs.includes('data-wall'), 'le frontend résout l’URL du mur via le serveur');
+  } finally { proc.kill(); }
+});

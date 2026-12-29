@@ -939,6 +939,15 @@ async function api(req, res, url) {
     clearSessionCookie(res, req);
     return sj(200, { ok: true });
   }
+  if (P.startsWith('/api/offerwall/') && P.endsWith('/url') && M === 'GET') {
+    if (!user) return sj(401, { error: 'Connexion requise.' });
+    const slug = decodeURIComponent(P.split('/')[3] || '');
+    const prov = db.prepare("SELECT * FROM providers WHERE slug=? AND enabled=1 AND integration_type='offerwall'").get(slug);
+    if (!prov || !prov.wall_url) return sj(404, { error: 'Mur d’offres introuvable.' });
+    let wurl = prov.wall_url.replaceAll('{user_id}', String(user.id)).replaceAll('{subid}', String(user.id));
+    if (wurl.includes('{secure_hash}')) wurl = wurl.replaceAll('{secure_hash}', crypto.createHash('md5').update(user.id + '-' + (prov.postback_secret || '')).digest('hex'));
+    return sj(200, { url: wurl });
+  }
   if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(user), points: totalPoints(user.id) } : null, settings: publicSettings(), palier: palierInfo(user ? user.id : null) });
   /* Connexion sociale : démarrage (redirection prestataire) puis callback */
   if (P.startsWith('/api/auth/oauth/') && M === 'GET' && !P.includes('/callback/')) {
