@@ -1190,3 +1190,28 @@ test('ajout rapide : lien seul + points + catégorie par slug, photo, validation
     assert.ok(appJs.includes('Ajout rapide') && appJs.includes('Points donnés') && appJs.includes('image_url') && appJs.includes('CAT_LABELS'), 'UI ajout rapide + photos + catégories courtes');
   } finally { proc.kill(); }
 });
+
+test('lien Moonetix manuel : {USER_ID}/{HASH} signés par joueur au démarrage', async () => {
+  const crypto = require('node:crypto');
+  const { proc, base } = await startServer(3219);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Signee', email: 'admin-signee@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    r = await req(base, '/api/admin/providers', { method: 'POST', token: adminTok, body: { slug: 'moonetix', name: 'Moonetix', requires_cash_rewards: true, enabled: true, integration_type: 'missions', validation_mode: 'postback', postback_auth: 'moonetix', api_key: 'sel-test-r23' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    r = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { title: 'Offre signee test', url: 'https://wall.moonetix.com/app123/offer/8895243?user_id={USER_ID}&hash={HASH}', points: 55, category_slug: 'offres' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const mid = r.body.id;
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Joueur Signe', email: 'joueur-signe@test.fr', password: 'RecetteForte42!', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const utok = r.body.token, uid = r.body.user.id;
+    r = await req(base, '/api/admin/users/' + uid, { method: 'POST', token: adminTok, body: { verify_email: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await req(base, '/api/missions/start', { method: 'POST', token: utok, body: { mission_id: mid } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const expected = crypto.createHmac('sha256', 'sel-test-r23').update(String(uid)).digest('hex');
+    assert.equal(r.body.url, 'https://wall.moonetix.com/app123/offer/8895243?user_id=' + uid + '&hash=' + expected, 'lien signé pour ce joueur, sel jamais exposé');
+    assert.ok(!r.body.url.includes('{'), 'plus aucune macro dans le lien démarré');
+  } finally { proc.kill(); }
+});

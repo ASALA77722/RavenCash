@@ -693,7 +693,16 @@ async function dummyHash() { if (!_dummyHash) _dummyHash = await hashPw('ravenca
 const pubUser = (u) => u && ({ id: u.id, email: u.email, name: u.name, dob: u.dob, age: Math.max(0, ageOf(u.dob)), role: u.role, status: u.status, email_verified: !!u.email_verified,
   balance_cents: u.balance_cents, pending_cents: u.pending_cents, total_earned_cents: (u.total_earned_cents || 0) + (u.bonus_total_cents || 0), bonus_total_cents: u.bonus_total_cents, flagged: u.flagged,
   referral_code: u.referral_code || '', referred_by: u.referred_by || 0, provider: u.provider || '', totp_enabled: !!u.totp_enabled, terms_version: u.terms_version || '', terms_accepted_at: u.terms_accepted_at || 0 });
-const applyMacros = (url, uid, ext) => (url || '').replaceAll('{user_id}', String(uid)).replaceAll('{subid}', String(uid)).replaceAll('{external_id}', String(ext || '')).replaceAll('{click_id}', String(ext || ''));
+const applyMacros = (url, uid, ext) => {
+  let u = (url || '').replaceAll('{user_id}', String(uid)).replaceAll('{USER_ID}', String(uid)).replaceAll('{subid}', String(uid)).replaceAll('{SUBID}', String(uid)).replaceAll('{external_id}', String(ext || '')).replaceAll('{click_id}', String(ext || ''));
+  if (u.includes('{HASH}') || u.includes('{hash}')) {
+    // Lien d'offre individuelle Moonetix ajouté à la main : signature par joueur (le sel reste côté serveur).
+    const mp = db.prepare("SELECT api_key FROM providers WHERE postback_auth='moonetix' AND api_key<>'' ORDER BY id LIMIT 1").get();
+    const linkHash = mp ? crypto.createHmac('sha256', mp.api_key).update(String(uid)).digest('hex') : crypto.createHash('md5').update(String(uid)).digest('hex');
+    u = u.replaceAll('{HASH}', linkHash).replaceAll('{hash}', linkHash);
+  }
+  return u;
+};
 const totalPoints = (uid) => db.prepare("SELECT COALESCE(SUM(points),0) p FROM conversions WHERE user_id=? AND status='validated'").get(uid).p;
 function palierInfo(userId) {
   const threshold = +getSetting('palier_points', 550000), reward = +getSetting('palier_reward_cents', 0);
