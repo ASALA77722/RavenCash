@@ -1301,7 +1301,7 @@ test('peau R29 : dégradés colorés et tilt 3D servis', async () => {
   const { proc, base } = await startServer(3224);
   try {
     const css = await (await fetch(base + '/style.css')).text();
-    assert.ok(css.includes('R31') && css.includes('rotateX(4deg)') && css.includes('179,155,94') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
+    assert.ok(css.includes('R31') && css.includes('rotateX(4deg)') && css.includes('197,162,77') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
   } finally { proc.kill(); }
 });
 
@@ -1309,7 +1309,7 @@ test('palette luxe R31 : or champagne mat désaturé sur noir chaud, zéro jaune
   const { proc, base } = await startServer(3225);
   try {
     const css = await (await fetch(base + '/style.css')).text();
-    assert.ok(css.includes('#B39B5E') && css.includes('179,155,94') && css.includes('217,198,156') && !css.includes('#C5A24D') && !css.includes('#D4AF37'), 'or champagne désaturé, fini le jaune vif');
+    assert.ok(css.includes('#C5A24D') && css.includes('197,162,77') && css.includes('229,197,131') && !css.includes('#B39B5E') && !css.includes('#D4AF37'), 'or riche et champagne présents, sans jaune vif');
     assert.ok(!css.includes('#2dd4bf') && !css.includes('#8b7cf6') && !css.includes('45,212,191') && !css.includes('139,124,246'), 'aucune trace turquoise/violet');
   } finally { proc.kill(); }
 });
@@ -1350,7 +1350,7 @@ test('R36 : barre basse libérée du flou du haut + texte doré avec repli solid
   try {
     const css = await (await fetch(base + '/style.css')).text();
     assert.ok(css.includes('R36') && css.includes('.topbar{backdrop-filter:none!important'), 'flou de la barre du haut retiré (fixed libéré)');
-    assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#D9C69C'), 'texte doré : repli couleur or puis dégradé si supporté');
+    assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#E5C583'), 'texte doré : repli couleur or puis dégradé si supporté');
   } finally { proc.kill(); }
 });
 
@@ -1383,12 +1383,12 @@ test('R42 : corbeaux argentés d\'origine restaurés (fin du contour doré)', as
   } finally { proc.kill(); }
 });
 
-test('R43 : transition fluide doré foncé comme le fond de l\'accueil', async () => {
+test('R47 : transition fluide doré foncé assortie au fond neutre', async () => {
   const { proc, base } = await startServer(3233);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R43') && css.includes('#171208 100%') && css.includes('transition:transform .7s cubic-bezier(.22,.61,.36,1)'), 'disque doré foncé qui épouse le fond de l\'accueil, mouvement doux');
+    assert.ok(css.includes('R47') && css.includes('#14161a 100%') && css.includes('transition:transform .7s cubic-bezier(.22,.61,.36,1)'), 'disque doré foncé assorti au fond neutre, mouvement doux');
     assert.ok(!js.includes('144,62 156,62') && js.includes('translateX(-118%)') && js.includes('wipe.remove(), 680'), 'corbeaux d\'origine conservés + transition plus lente');
   } finally { proc.kill(); }
 });
@@ -1419,5 +1419,14 @@ test('R46 : bouton « Comment ça marche ? » + visite guidée en étapes', asyn
     const js = await (await fetch(base + '/app.js')).text();
     assert.ok(css.includes('R46') && css.includes('.top-help-btn') && css.includes('helpIn'), 'bouton doré et carte animée dans style.css');
     assert.ok(js.includes('top-help-btn') && js.includes('Comment ça marche ?') && js.includes('Bienvenue sur RavenCash') && js.includes('Étape '), 'bouton créé en JS avec les étapes de la visite');
+  } finally { proc.kill(); }
+});
+
+test('R47 : noirs neutres partout, or riche en accent seulement', async () => {
+  const { proc, base } = await startServer(3237);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('R47') && css.includes('--bg:#0b0c0e') && css.includes('--surface:#15171b') && css.includes('--line:#262b33'), 'surfaces neutres non marrons');
+    assert.ok(css.includes('#C5A24D') && css.includes('linear-gradient(155deg,#141518'), 'fond neutre avec halos dorés discrets');
   } finally { proc.kill(); }
 });
