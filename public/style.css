@@ -744,3 +744,15 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   nav#mainnav{display:none!important}
   nav#mainnav.open{display:flex!important}
 }
+
+/* ===== R39 : transition de page en OR, corbeaux visibles dessus =====
+   Avant : cercle gris foncé argenté -> les têtes de corbeau noires se perdaient
+   dessus et aucune animation dorée n'existait au changement de page.
+   Maintenant : disque d'or lumineux depuis le point de clic, corbeaux noirs
+   à contour doré bien visibles par-dessus, plus grands sur mobile. */
+.page-wipe{background:radial-gradient(circle at 38% 34%,#F6E7BC 0%,#D9C69C 45%,#B39B5E 75%,#93783F 100%);box-shadow:0 0 80px rgba(217,198,156,.45),inset 0 0 90px rgba(110,85,24,.35)}
+.raven-peek{filter:drop-shadow(0 6px 14px rgba(0,0,0,.45)) drop-shadow(0 0 10px rgba(146,110,32,.35))}
+@media (max-width:760px){
+  .raven-peek{width:68px;opacity:1}
+  .raven-peek.pos2{width:78px}
+}

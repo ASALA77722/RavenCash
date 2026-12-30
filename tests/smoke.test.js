@@ -1372,3 +1372,13 @@ test('R38 : menu fermé par défaut, ouvert seulement au tap sur ☰', async () 
     assert.ok(js.includes("closest('#mainnav')") && js.includes("classList.remove('open')"), 'tap en dehors = menu fermé');
   } finally { proc.kill(); }
 });
+
+test('R39 : transition de page dorée, corbeaux noirs visibles dessus', async () => {
+  const { proc, base } = await startServer(3232);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R39') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#F6E7BC'), 'cercle de transition en or');
+    assert.ok(js.includes('fill="#B39B5E"') && js.includes('stroke="#D9C69C"'), 'corbeaux à contour doré');
+  } finally { proc.kill(); }
+});
