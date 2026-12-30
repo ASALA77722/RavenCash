@@ -31,7 +31,7 @@ Serv00 est un hébergement **mutualisé gratuit** (Pologne) : inscription par em
 2. Dans le panneau : **Additional services → Run your own applications → Enabled**.
 3. **Port reservation → Add port** (note le numéro, ex. 12345) : c'est le port local de l'application.
 4. En SSH (`ssh <user>@<hôte-ssh>.serv00.com`) : `devil binexec on`, puis dépose le site :
-   `git clone --branch arena/18e6b143-takecash-2 https://github.com/ASALA77722/Takecash-2.git ravencash`
+   `git clone https://github.com/ASALA77722/Takecash-2.git ravencash` (branche `main`, dépôt public : aucun mot de passe demandé)
 5. Prépare le lanceur (le port réservé + tes secrets, **uniquement sur le serveur**) :
    `cp start-serv00.sh start.sh && chmod 600 start.sh && nano start.sh`
    puis lance-le en arrière-plan : `nohup ./start.sh > ravencash.log 2>&1 &`
