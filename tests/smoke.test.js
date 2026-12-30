@@ -1373,22 +1373,22 @@ test('R38 : menu fermé par défaut, ouvert seulement au tap sur ☰', async () 
   } finally { proc.kill(); }
 });
 
-test('R39 : transition de page dorée, corbeaux noirs visibles dessus', async () => {
+test('R42 : corbeaux argentés d\'origine restaurés (fin du contour doré)', async () => {
   const { proc, base } = await startServer(3232);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R39') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#F6E7BC'), 'cercle de transition en or');
-    assert.ok(js.includes('fill="#B39B5E"') && js.includes('stroke="#D9C69C"'), 'corbeaux à contour doré');
+    assert.ok(css.includes('R42') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#454f5f'), 'transition fond noir restaurée');
+    assert.ok(js.includes('fill="#aeb8c6"') && !js.includes('144,62 156,62'), 'corbeaux argentés d\'origine, sans bijou');
   } finally { proc.kill(); }
 });
 
-test('R41 : corbeaux qui dépassent la tête comme avant, bijou au bec', async () => {
+test('R42 : transition et corbeaux restaurés comme avant (fond noir)', async () => {
   const { proc, base } = await startServer(3233);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R40') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#D9C69C') && css.includes('#93783F 80%,#6e5518'), 'disque bronze profond, fini le jaune clair');
-    assert.ok(js.includes('144,62 156,62') && js.includes('translateX(-118%)') && !js.includes('118vw'), 'bijou au bec + tête qui dépasse des bords comme avant');
+    assert.ok(css.includes('R42') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#454f5f') && css.includes('#161a20 100%'), 'transition fond noir comme avant');
+    assert.ok(!js.includes('144,62 156,62') && js.includes('translateX(-118%)') && js.includes('fill="#aeb8c6"'), 'corbeaux argentés comme avant, sans bijou');
   } finally { proc.kill(); }
 });
