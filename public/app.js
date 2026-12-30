@@ -935,27 +935,28 @@ function reducedMotion(){ return window.matchMedia('(prefers-reduced-motion: red
 function peekRavens(){
   if (reducedMotion()) return;
   document.querySelectorAll('.raven-peek').forEach(x => x.remove());
-  // Vol rapide et lisible : le corbeau fonce au centre, plonge pour saisir
-  // le bijou du bec, puis repart à toute vitesse de l'autre côté de l'écran.
   const framesL = [
-    { transform: 'translateX(-130%) translateY(10px) rotate(-7deg)',  offset: 0 },
-    { transform: 'translateX(24vw) translateY(0) rotate(2deg)',       offset: 0.38 },
-    { transform: 'translateX(31vw) translateY(18px) rotate(11deg)',   offset: 0.5 },
-    { transform: 'translateX(35vw) translateY(-10px) rotate(-5deg)',  offset: 0.63 },
-    { transform: 'translateX(118vw) translateY(-28px) rotate(-11deg)', offset: 1 },
+    { transform: 'translateX(-118%) translateY(8px) rotate(-6deg)',  offset: 0 },
+    { transform: 'translateX(-30%) translateY(0) rotate(0deg)',      offset: 0.26 },
+    { transform: 'translateX(-25%) translateY(-6px) rotate(-9deg)',  offset: 0.41 },
+    { transform: 'translateX(-22%) translateY(6px) rotate(9deg)',    offset: 0.57 },
+    { transform: 'translateX(-29%) translateY(-2px) rotate(-3deg)',  offset: 0.71 },
+    { transform: 'translateX(-118%) translateY(6px) rotate(5deg)',   offset: 1 },
   ];
   const framesR = [
-    { transform: 'translateX(130%) translateY(10px) rotate(7deg)',    offset: 0 },
-    { transform: 'translateX(-24vw) translateY(0) rotate(-2deg)',     offset: 0.38 },
-    { transform: 'translateX(-31vw) translateY(18px) rotate(-11deg)', offset: 0.5 },
-    { transform: 'translateX(-35vw) translateY(-10px) rotate(5deg)',  offset: 0.63 },
-    { transform: 'translateX(-118vw) translateY(-28px) rotate(11deg)', offset: 1 },
+    { transform: 'translateX(118%) translateY(8px) rotate(6deg)',   offset: 0 },
+    { transform: 'translateX(30%) translateY(0) rotate(0deg)',       offset: 0.26 },
+    { transform: 'translateX(25%) translateY(-6px) rotate(9deg)',    offset: 0.41 },
+    { transform: 'translateX(22%) translateY(6px) rotate(-9deg)',    offset: 0.57 },
+    { transform: 'translateX(29%) translateY(-2px) rotate(3deg)',    offset: 0.71 },
+    { transform: 'translateX(118%) translateY(6px) rotate(-5deg)',   offset: 1 },
   ];
-  // Trois corbeaux en cascade rapide, chacun sa hauteur, départs alternés gauche/droite
+  // trois hauteurs de chaque côté ; les paires sortent en cascade rapide (0 / 100 / 200 ms)
+  // R41 : comme avant — la tête dépasse, regarde, puis ressort. Le bijou est au bec (SVG).
   const specs = [
-    ['left',  'pos1', 0],
-    ['right', 'pos2', 90],
-    ['left',  'pos3', 180],
+    ['left',  'pos1', 0],   ['right', 'pos1', 0],
+    ['left',  'pos2', 100], ['right', 'pos2', 100],
+    ['left',  'pos3', 200], ['right', 'pos3', 200],
   ];
   for (const [side, pos, delay] of specs) {
     const el = document.createElement('div');
@@ -965,10 +966,10 @@ function peekRavens(){
     document.body.appendChild(el);
     try {
       el.animate(side === 'left' ? framesL : framesR,
-        { duration: 1050, delay, easing: 'cubic-bezier(.3,.65,.4,1)', fill: 'both' });
+        { duration: 840, delay, easing: 'cubic-bezier(.34,1.25,.5,1)', fill: 'both' });
     } catch {}
   }
-  setTimeout(() => document.querySelectorAll('.raven-peek').forEach(x => x.remove()), 1350);
+  setTimeout(() => document.querySelectorAll('.raven-peek').forEach(x => x.remove()), 1200);
 }
 
 /* Transition de page depuis le bouton : un cercle lumineux part du point de clic,
