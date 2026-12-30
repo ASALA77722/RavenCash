@@ -992,6 +992,11 @@ document.addEventListener('click', (e) => {
   wipe.style.width = wipe.style.height = d + 'px';
   wipe.style.left = x + 'px'; wipe.style.top = y + 'px';
   document.body.appendChild(wipe);
+  const emblem=document.createElement('div');
+  emblem.className='page-emblem';
+  emblem.innerHTML='<div class="page-emblem-ring">'+RAVEN_HEAD_SVG+'</div><div class="page-emblem-word">Raven<span>Cash</span></div>';
+  document.body.appendChild(emblem);
+  requestAnimationFrame(()=>emblem.classList.add('show'));
   void wipe.offsetWidth; // force le rendu avant l'animation
   wipe.classList.add('cover');
   peekRavens();
@@ -1008,6 +1013,8 @@ document.addEventListener('click', (e) => {
   const finish = () => {
     if (finished) return; finished = true;
     window.removeEventListener('rc:rendered', onRendered);
+    emblem.classList.remove('show');
+    setTimeout(()=>emblem.remove(), 380);
     wipe.classList.add('out');
     setTimeout(() => wipe.remove(), 680);
   };

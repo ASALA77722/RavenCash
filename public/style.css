@@ -850,3 +850,18 @@ body{background:
 /* ===== R48 : or métal #D4AF37 appliqué (proposé par l'utilisateur, vérifié plus clair que #C5A24D) =====
    Luminance supérieure (212,175,55 vs 197,162,77) : plus doré, moins brun.
    Reste un accent sur les noirs neutres de R47 — jamais en aplat plein écran. */
+
+/* ===== R49 : transition de page façon écran de lancement =====
+   Comme le splash au démarrage : anneau d'or tournant autour de la tête de
+   corbeau au centre, deuxième cercle doré qui respire, nom en dégradé doré.
+   Le disque doré foncé (R47) et les corbeaux aux bords (R42) restent en place. */
+.page-emblem{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);z-index:9999;display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .35s cubic-bezier(.22,1.25,.36,1)}
+.page-emblem.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.page-emblem-ring{position:relative;width:124px;height:124px;display:grid;place-items:center}
+.page-emblem-ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(212,175,55,0),#EAD090,#D4AF37,rgba(212,175,55,0) 38%,rgba(212,175,55,.28),rgba(212,175,55,0) 72%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:pageSpin 1.4s linear infinite}
+.page-emblem-ring::after{content:"";position:absolute;inset:-13px;border-radius:50%;border:1px solid rgba(234,208,144,.35);animation:splashPulse 1.6s ease-in-out infinite}
+@keyframes pageSpin{to{transform:rotate(360deg)}}
+.page-emblem-ring svg{width:88px;height:auto;filter:drop-shadow(0 0 16px rgba(212,175,55,.55))}
+.page-emblem-word{font-family:Georgia,'Playfair Display','Times New Roman',serif;font-size:21px;font-weight:700;color:#f2f4f7;letter-spacing:.02em}
+.page-emblem-word span{background:linear-gradient(92deg,#F1E3B3,#EAD090 55%,#D4AF37);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+@media (prefers-reduced-motion:reduce){.page-emblem{display:none!important}}
