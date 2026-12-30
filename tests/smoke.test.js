@@ -1344,3 +1344,12 @@ test('R35 : splash doré autour de l\'aigle + cluster du haut descendu', async (
     assert.ok(css.includes('calc(22px + env(safe-area-inset-top,0px))') && css.includes('right:70px'), 'solde descendu et aligné avec la cloche');
   } finally { proc.kill(); }
 });
+
+test('R36 : barre basse libérée du flou du haut + texte doré avec repli solide', async () => {
+  const { proc, base } = await startServer(3229);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('R36') && css.includes('.topbar{backdrop-filter:none!important'), 'flou de la barre du haut retiré (fixed libéré)');
+    assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#D9C69C'), 'texte doré : repli couleur or puis dégradé si supporté');
+  } finally { proc.kill(); }
+});
