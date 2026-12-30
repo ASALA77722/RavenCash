@@ -1073,3 +1073,32 @@ window.addEventListener('hashchange', route);
     var b=document.getElementById('burger');if(b)b.setAttribute('aria-expanded','false');
   });
 }catch(e){}})();
+
+/* R44 : icone du burger synchronisee (☰ / ✕) + pastille solde deplacee dans la barre du haut sur mobile */
+(function(){try{
+  var nav=document.getElementById('mainnav'), burger=document.getElementById('burger');
+  function syncIcon(){ if(nav&&burger) burger.textContent=nav.classList.contains('open')?'✕':'☰'; }
+  if(nav&&burger){
+    new MutationObserver(syncIcon).observe(nav,{attributes:true,attributeFilter:['class']});
+    syncIcon();
+  }
+  function placePill(){
+    var p=document.querySelector('.balance-pill'); if(!p)return;
+    var bar=document.querySelector('.topbar'); var auth=document.getElementById('nav-auth');
+    if(!bar)return;
+    if(window.matchMedia('(max-width:760px)').matches){
+      if(p.parentElement!==bar){
+        var bell=bar.querySelector('.top-notif-btn');
+        bar.insertBefore(p,bell||document.getElementById('burger'));
+      }
+    } else if(auth && p.parentElement!==auth){
+      auth.insertBefore(p,auth.firstChild);
+    }
+  }
+  var authEl=document.getElementById('nav-auth');
+  if(authEl) new MutationObserver(placePill).observe(authEl,{childList:true});
+  var mq=window.matchMedia('(max-width:760px)');
+  if(mq.addEventListener) mq.addEventListener('change',placePill);
+  setTimeout(placePill,400); setTimeout(placePill,1500);
+  window.addEventListener('hashchange',function(){setTimeout(placePill,250);});
+}catch(e){}})();

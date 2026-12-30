@@ -781,3 +781,28 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
    halo doré discret, et surtout une courbe d'accélération douce (.7s) au lieu du
    .48s sec d'avant : le cercle grandit et se rétracte sans à-coup. */
 .page-wipe{background:radial-gradient(circle at 38% 34%,#43351a 0%,#2a2110 55%,#171208 100%);box-shadow:0 0 56px rgba(179,155,94,.22),inset 0 0 90px rgba(0,0,0,.45);transition:transform .7s cubic-bezier(.22,.61,.36,1),opacity .6s ease}
+
+/* ===== R44 : le menu zoome depuis les trois traits (façon Apple) =====
+   Ouverture : le panneau naît du bouton ☰ (échelle + fondu, courbe à léger
+   dépassement type "spring"), les liens suivent en fondu décalé.
+   Fermeture : inverse rapide vers le bouton. La pastille solde est déplacée
+   par JS dans la barre du haut sur mobile (sinon le transform du menu
+   la déplaçait pendant l'animation). */
+@media (max-width:760px){
+  nav#mainnav{display:flex!important;opacity:0;visibility:hidden;pointer-events:none;
+    transform:scale(.92) translateY(-8px);transform-origin:calc(100% - 40px) -36px;
+    transition:opacity .28s ease,transform .34s cubic-bezier(.4,0,.2,1),visibility 0s linear .34s}
+  nav#mainnav.open{opacity:1;visibility:visible;pointer-events:auto;transform:none;
+    transition:opacity .22s ease,transform .45s cubic-bezier(.22,1.25,.36,1),visibility 0s}
+  nav#mainnav a,nav#mainnav button{opacity:0;transform:translateY(8px);
+    transition:opacity .3s ease,transform .38s cubic-bezier(.22,1,.36,1)}
+  nav#mainnav.open a,nav#mainnav.open button{opacity:1;transform:none;transition-delay:.05s}
+  .topbar .balance-pill{position:static!important;display:inline-flex!important;min-height:44px;align-items:center;padding:10px 14px;margin-left:auto;flex:none}
+  .top-notif-btn{margin-left:10px!important}
+  .burger{transition:transform .25s cubic-bezier(.22,1,.36,1)}
+  .burger:active{transform:scale(.9)}
+}
+@media (prefers-reduced-motion:reduce){
+  nav#mainnav,nav#mainnav a,nav#mainnav button{transition:none!important}
+  nav#mainnav{transform:none!important}
+}

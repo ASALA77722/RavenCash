@@ -1392,3 +1392,13 @@ test('R43 : transition fluide doré foncé comme le fond de l\'accueil', async (
     assert.ok(!js.includes('144,62 156,62') && js.includes('translateX(-118%)') && js.includes('wipe.remove(), 680'), 'corbeaux d\'origine conservés + transition plus lente');
   } finally { proc.kill(); }
 });
+
+test('R44 : menu zoom depuis le burger, pastille solde dans la barre du haut', async () => {
+  const { proc, base } = await startServer(3234);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R44') && css.includes('scale(.92)') && css.includes('transform-origin:calc(100% - 40px)') && css.includes('cubic-bezier(.22,1.25,.36,1)'), 'zoom fluide depuis les trois traits');
+    assert.ok(js.includes('placePill') && js.includes('MutationObserver'), 'pastille déplacée en JS sur mobile, icône synchronisée');
+  } finally { proc.kill(); }
+});
