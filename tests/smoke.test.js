@@ -1362,3 +1362,13 @@ test('R37 : menu burger restauré, navigation en panneau déroulant', async () =
     assert.ok(css.includes('nav#mainnav.open{display:flex') && css.includes('position:absolute;top:100%'), 'navigation déroulante sous la barre du haut');
   } finally { proc.kill(); }
 });
+
+test('R38 : menu fermé par défaut, ouvert seulement au tap sur ☰', async () => {
+  const { proc, base } = await startServer(3231);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R38') && css.includes('nav#mainnav{display:none!important'), 'menu caché par défaut sur mobile malgré l\'ancien réglage');
+    assert.ok(js.includes("closest('#mainnav')") && js.includes("classList.remove('open')"), 'tap en dehors = menu fermé');
+  } finally { proc.kill(); }
+});

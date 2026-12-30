@@ -734,3 +734,13 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   nav#mainnav .balance-pill{right:128px}
   main{padding-bottom:64px}
 }
+
+/* ===== R38 : le menu démarre FERMÉ =====
+   L'ancien réglage de la barre du bas (R33) forçait nav#mainnav en display:flex!important :
+   le menu déroulant restait donc ouvert en permanence dès l'arrivée sur le site,
+   impossible à fermer. Ici on remet display:none!important par défaut (mobile),
+   seul le tap sur ☰ (classe .open) l'affiche. */
+@media (max-width:760px){
+  nav#mainnav{display:none!important}
+  nav#mainnav.open{display:flex!important}
+}

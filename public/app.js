@@ -1060,3 +1060,15 @@ window.addEventListener('hashchange', route);
   setTimeout(ensureBell,600);
   window.addEventListener('hashchange',function(){setTimeout(ensureBell,300);});
 }catch(e){}})();
+
+/* R38 : tap en dehors du menu ouvert -> le fermer */
+(function(){try{
+  document.addEventListener('click',function(e){
+    var n=document.getElementById('mainnav');
+    if(!n||!n.classList.contains('open'))return;
+    if(e.target.closest&&e.target.closest('#mainnav'))return;
+    if(e.target.closest&&e.target.closest('#burger'))return;
+    n.classList.remove('open');
+    var b=document.getElementById('burger');if(b)b.setAttribute('aria-expanded','false');
+  });
+}catch(e){}})();
