@@ -1258,6 +1258,6 @@ test('lecture auto du lien Moonetix dans l’admin : repli propre sans réseau',
     r = await req(base, '/api/admin/missions/resolve', { method: 'POST', body: { url: 'https://wall.moonetix.com/app123/offer/1?user_id={USER_ID}&hash={HASH}' } });
     assert.ok(r.status === 401 || r.status === 403 || r.status === 428, 'lecture réservée à l’admin connecté, reçu ' + r.status);
     const appJs = await (await fetch(base + '/app.js')).text();
-    assert.ok(appJs.includes('btn-resolve') && appJs.includes('Tout remplir depuis le lien') && appJs.includes('data-slug') && appJs.includes('/api/admin/missions/resolve'), 'UI admin : bouton de lecture automatique présent');
+    assert.ok(appJs.includes('btn-resolve') && appJs.includes('Tout remplir depuis le lien') && appJs.includes('data-slug') && appJs.includes('/api/admin/missions/resolve') && appJs.includes("addEventListener('paste'"), 'UI admin : lecture automatique au collage du lien, sans clic');
   } finally { proc.kill(); }
 });
