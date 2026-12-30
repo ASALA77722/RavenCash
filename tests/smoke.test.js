@@ -1301,6 +1301,15 @@ test('peau R29 : dégradés colorés et tilt 3D servis', async () => {
   const { proc, base } = await startServer(3224);
   try {
     const css = await (await fetch(base + '/style.css')).text();
-    assert.ok(css.includes('R29') && css.includes('rotateX(4deg)') && css.includes('245,197,66') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
+    assert.ok(css.includes('R30') && css.includes('rotateX(4deg)') && css.includes('197,162,77') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
+  } finally { proc.kill(); }
+});
+
+test('palette luxe R30 : or #C5A24D sur noir chaud, zéro turquoise/violet', async () => {
+  const { proc, base } = await startServer(3225);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('#C5A24D') && css.includes('197,162,77') && css.includes('229,197,131'), 'or riche et champagne présents');
+    assert.ok(!css.includes('#2dd4bf') && !css.includes('#8b7cf6') && !css.includes('45,212,191') && !css.includes('139,124,246'), 'aucune trace turquoise/violet');
   } finally { proc.kill(); }
 });
