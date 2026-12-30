@@ -1261,3 +1261,17 @@ test('lecture auto du lien Moonetix dans l’admin : repli propre sans réseau',
     assert.ok(appJs.includes('btn-resolve') && appJs.includes('Tout remplir depuis le lien') && appJs.includes('data-slug') && appJs.includes('/api/admin/missions/resolve') && appJs.includes("addEventListener('paste'"), 'UI admin : lecture automatique au collage du lien, sans clic');
   } finally { proc.kill(); }
 });
+
+test('seed admin : ADMIN_EMAIL + ADMIN_PASSWORD créent le compte vérifié au démarrage', async () => {
+  const { proc, base } = await startServer(3222, { ADMIN_EMAIL: 'seed-admin@test.fr', ADMIN_PASSWORD: 'SeedFortR27!x9', NODE_ENV: 'production' });
+  try {
+    let r = await req(base, '/api/auth/login', { method: 'POST', body: { email: 'seed-admin@test.fr', password: 'SeedFortR27!x9' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.token, 'connexion du compte seedé');
+    const me = await req(base, '/api/me', { token: r.body.token });
+    assert.equal(me.body.user.role, 'admin', 'le compte seedé est administrateur');
+    assert.equal(me.body.user.email_verified, true, 'le compte seedé est déjà vérifié (pas d’email à attendre)');
+    r = await req(base, '/api/auth/login', { method: 'POST', body: { email: 'seed-admin@test.fr', password: 'MauvaisMotDePasse42!' } });
+    assert.equal(r.status, 401, 'mauvais mot de passe refusé');
+  } finally { proc.kill(); }
+});

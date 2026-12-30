@@ -30,6 +30,11 @@ crons = ["0 * * * *"]
 NODE_ENV = "production"
 RAVENCORE_CF = "1"
 TRUST_PROXY = "1"
+# Compte administrateur initial : créé automatiquement au premier démarrage si la base
+# n'a encore aucun administrateur (seed dans server.js). Le mot de passe se met en
+# SECRET Cloudflare (dashboard > Worker > Settings > Variables and Secrets, nom
+# ADMIN_PASSWORD) — jamais dans ce fichier, qui est versionné.
+ADMIN_EMAIL = "greg.0110@icloud.com"
 # Après le premier déploiement, renseigne APP_URL avec l'URL publique affichée
 # par Cloudflare (ex. https://ravencash.<compte>.workers.dev) puis redéploie :
 # APP_URL = "https://ravencash.example.workers.dev"

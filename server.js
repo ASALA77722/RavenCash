@@ -1831,9 +1831,13 @@ async function handleCfFetch(request, owner) {
 let CfDurableObject = class {};
 if (ON_CLOUDFLARE) { try { CfDurableObject = require('cloudflare:workers').DurableObject || CfDurableObject; } catch {} }
 class RavenCashApp extends CfDurableObject {
-  constructor(ctx) {
+  constructor(ctx, env) {
     super(ctx);
     this.ctx = ctx;
+    // Variables + secrets du Worker (wrangler.toml / dashboard) rendus visibles via
+    // process.env AVANT l'initialisation : seed admin (ADMIN_EMAIL/ADMIN_PASSWORD),
+    // emails (SMTP/MAIL_WEBHOOK_URL) et OAuth en dépendent sur Cloudflare.
+    if (env) for (const [k, v] of Object.entries(env)) if (typeof v === 'string') process.env[k] = v;
     ctx.blockConcurrencyWhile(async () => {
       if (!db) { db = cfDbAdapter(ctx.storage.sql); await initDatabase(); }
       try { await ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000); } catch {}
