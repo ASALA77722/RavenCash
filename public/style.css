@@ -865,3 +865,6 @@ body{background:
 .page-emblem-word{font-family:Georgia,'Playfair Display','Times New Roman',serif;font-size:21px;font-weight:700;color:#f2f4f7;letter-spacing:.02em}
 .page-emblem-word span{background:linear-gradient(92deg,#F1E3B3,#EAD090 55%,#D4AF37);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 @media (prefers-reduced-motion:reduce){.page-emblem{display:none!important}}
+
+/* ===== R50 : l'aigle du logo (détaillé) au centre de l'anneau, fini la tête abstraite ===== */
+.page-emblem-ring svg{width:92px;height:auto}

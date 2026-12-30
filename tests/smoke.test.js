@@ -1446,6 +1446,6 @@ test('R49 : transition façon splash (anneau d\'or tournant autour du corbeau)',
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
     assert.ok(css.includes('R49') && css.includes('.page-emblem') && css.includes('pageSpin') && css.includes('conic-gradient'), 'anneau doré tournant dans style.css');
-    assert.ok(js.includes('page-emblem-ring') && js.includes('RAVEN_HEAD_SVG'), 'emblème créé pendant la transition');
+    assert.ok(js.includes('page-emblem-ring') && js.includes('splash-svg') && js.includes('cloneNode'), 'emblème avec l’aigle du logo cloné, pas la tête abstraite');
   } finally { proc.kill(); }
 });

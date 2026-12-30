@@ -994,7 +994,10 @@ document.addEventListener('click', (e) => {
   document.body.appendChild(wipe);
   const emblem=document.createElement('div');
   emblem.className='page-emblem';
-  emblem.innerHTML='<div class="page-emblem-ring">'+RAVEN_HEAD_SVG+'</div><div class="page-emblem-word">Raven<span>Cash</span></div>';
+  emblem.innerHTML='<div class="page-emblem-ring"></div><div class="page-emblem-word">Raven<span>Cash</span></div>';
+  const _ring=emblem.querySelector('.page-emblem-ring');
+  const _src=document.querySelector('.splash-svg');
+  if(_src){ _ring.appendChild(_src.cloneNode(true)); }else{ _ring.innerHTML=RAVEN_HEAD_SVG; }
   document.body.appendChild(emblem);
   requestAnimationFrame(()=>emblem.classList.add('show'));
   void wipe.offsetWidth; // force le rendu avant l'animation
