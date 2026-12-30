@@ -1215,3 +1215,27 @@ test('lien Moonetix manuel : {USER_ID}/{HASH} signés par joueur au démarrage',
     assert.ok(!r.body.url.includes('{'), 'plus aucune macro dans le lien démarré');
   } finally { proc.kill(); }
 });
+
+test('admin rapide : titre d’offre Moonetix deviné + catégorie devinée', async () => {
+  const { proc, base } = await startServer(3220);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Devine', email: 'admin-devine@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    // Lien Moonetix seul (comme collé dans l’admin) : nom deviné, catégorie Offres par défaut
+    r = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { url: 'https://wall.moonetix.com/app123/offer/8895243?user_id={USER_ID}&hash={HASH}', points: 55 } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    let pub = (await req(base, '/api/public')).body;
+    let m = pub.categories.find(c => c.slug === 'offres').missions.find(x => x.id === r.body.id);
+    assert.ok(m, 'mission Moonetix visible dans Offres');
+    assert.equal(m.title, 'Offre n°8895243', 'nom deviné depuis le lien');
+    // Nom qui parle de sondage, sans catégorie choisie : catégorie devinée
+    r = await req(base, '/api/admin/missions', { method: 'POST', token: adminTok, body: { title: 'Super sondage rémunéré', url: 'https://example.com/sondage-x', points: 55 } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    pub = (await req(base, '/api/public')).body;
+    m = pub.categories.find(c => c.slug === 'sondages').missions.find(x => x.id === r.body.id);
+    assert.ok(m, 'catégorie Sondages devinée depuis le nom');
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('deviner') && appJs.includes('Raven') && appJs.includes('se signent tout seuls'), 'UI admin : catégorie auto + astuce Raven + signature expliquée');
+  } finally { proc.kill(); }
+});

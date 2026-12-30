@@ -1368,7 +1368,7 @@ if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(u
       // fournisseur manuel par défaut. Envoi unique depuis la discussion ou l’administration.
       const extUrl = str(body.external_url || body.url || '', 2000).trim();
       let title = str(body.title, 160).trim();
-      if (!title && extUrl && validHttpUrl(extUrl)) { try { title = new URL(extUrl).hostname.replace(/^www\./, ''); } catch {} }
+      if (!title && extUrl && validHttpUrl(extUrl)) { try { const uu = new URL(extUrl); const mo = uu.pathname.match(/\/offer\/(\d+)/); title = mo ? ('Offre n°' + mo[1]) : uu.hostname.replace(/^www\./, ''); } catch {} }
       let reward = Math.round(+body.reward_cents || ((+body.reward_eur || 0) * 100) || 0);
       const wantPoints = Math.max(0, Math.round(+body.points || 0));
       const derivedReward = wantPoints > 0 ? Math.max(1, Math.round(wantPoints * 100 / pointsRate())) : 0;
@@ -1383,7 +1383,8 @@ if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(u
       }
       let catId = +body.category_id || 0;
       if (!catId || !db.prepare('SELECT id FROM categories WHERE id=?').get(catId)) {
-        const slug = str(body.category_slug || body.category || '', 64).trim().toLowerCase();
+        let slug = str(body.category_slug || body.category || '', 64).trim().toLowerCase();
+        if (!slug) { const tt = (title + ' ' + extUrl).toLowerCase(); slug = /sondage|survey/.test(tt) ? 'sondages' : /vid[eé]o|watch/.test(tt) ? 'videos' : /jeu|game|play|level|niveaux/.test(tt) ? 'jeux' : /appli|application/.test(tt) ? 'applications' : 'offres'; }
         const cat = (slug && db.prepare('SELECT id FROM categories WHERE slug=?').get(slug)) || db.prepare("SELECT id FROM categories WHERE slug='offres'").get() || db.prepare('SELECT id FROM categories ORDER BY sort LIMIT 1').get();
         if (!cat) return sj(400, { error: 'Catégorie introuvable.' });
         catId = cat.id;

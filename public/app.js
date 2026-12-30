@@ -748,11 +748,11 @@ async function vAdmin(){
  ${d.items.map(m=>`<tr><td>${esc(m.title)}</td><td>${esc(m.provider_name)}</td><td>${esc(m.category_name)}</td><td>⭐ ${fmtPts(m.points)} pts<br><span class="small muted">${eur(m.reward_cents)}</span></td><td>${m.enabled?'<span class="badge paid">Active</span>':'<span class="badge rejected">Inactive</span>'}</td><td><button class="btn sm ghost" data-m="${m.id}">${m.enabled?'Désactiver':'Activer'}</button></td></tr>`).join('')}</table></div>
  <form id="f-mission" style="margin-top:16px"><h4>⚡ Ajout rapide — jeu, sondage, appli…</h4>
  <p class="small muted">Colle le lien, choisis la catégorie et les points : la mission apparaît tout de suite dans le site. Le nom peut rester vide (détecté depuis le lien). Tu peux aussi m’envoyer les liens en discussion, je les ajoute pour toi.</p>
- <label>🔗 Lien du jeu / sondage<input name="external_url" required placeholder="https://… colle le lien ici"></label>
+ <label>🔗 Lien du jeu / sondage (Moonetix accepté : {USER_ID} et {HASH} se signent tout seuls)<input name="external_url" required placeholder="https://… colle le lien ici"></label>
  <label>Nom (optionnel)<input name="title" placeholder="Vide = détecté automatiquement"></label>
  <label>Catégorie<select name="category_id">${[...c.items].sort((x,y)=>({jeux:0,sondages:1,applications:2,videos:3,offres:4,visites:5}[x.slug]??9)-({jeux:0,sondages:1,applications:2,videos:3,offres:4,visites:5}[y.slug]??9)).map(x=>`<option value="${x.id}">${esc((CAT_ICONS[x.slug]||'🎯')+' '+(CAT_LABELS[x.slug]||x.name))}</option>`).join('')}</select></label>
  <label>⭐ Points donnés à l'utilisateur<input name="points" type="number" min="1" step="1" value="55" required></label>
- <p class="small muted">55 pts = 1,00 € de revenu pour RavenCash au taux actuel. Si tu connais le revenu en €, donne-le-moi en discussion : je convertis.</p>
+ <p class="small muted">💡 Offre Moonetix affichée « 206 Raven » ? Écris <strong>206</strong> ici : même nombre de points. Sinon, 55 pts = 1,00 € de revenu pour RavenCash.</p>
  <label>🖼️ Photo (lien image, optionnel)<input name="image_url" placeholder="https://… (vide = sans photo)"></label>
  <label>📜 Conditions affichées (optionnel)<input name="conditions" placeholder="Ex. : atteindre le niveau 5, terminer le sondage"></label>
  <label>⏱️ Durée indicative (optionnel)<input name="duration" placeholder="Ex. : 2 min"></label>
@@ -859,7 +859,7 @@ function bindAdminActions(redraw, gotoTab){ document.querySelectorAll('[data-got
     catch(err){ $('#t-result').innerHTML=`<div class="alert err">${esc(err.message)}</div>`; } };
   const fc=$('#f-cat'); if (fc) fc.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target);
  try{ await api('/api/admin/categories',{method:'POST',body:{name:f.get('name'),slug:f.get('slug')}}); PUB=null; redraw(); }catch(err){toast(err.message)} };
- const fm=$('#f-mission'); if (fm) fm.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target);
+ const fm=$('#f-mission'); if (fm) { const deviner=()=>{ const t=(((fm.querySelector('[name=title]')||{}).value||'')+' '+((fm.querySelector('[name=external_url]')||{}).value||'')).toLowerCase(); const sel=fm.querySelector('[name=category_id]'); if(!sel||!sel.options.length) return; const txt=sel.options[sel.selectedIndex].textContent.toLowerCase(); const veut=/sondage|survey/.test(t)?'sondage':/vid[eé]o|watch/.test(t)?'vidéo':/jeu|game|play|level|niveaux/.test(t)?'jeu':/appli|application/.test(t)?'appli':''; if(veut && !txt.includes(veut)){ const o=[...sel.options].find(x=>x.textContent.toLowerCase().includes(veut)); if(o) sel.value=o.value; } }; ['title','external_url'].forEach(n=>{ const el=fm.querySelector('[name="'+n+'"]'); if(el){ el.addEventListener('input',deviner); el.addEventListener('change',deviner); } }); } if (fm) fm.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target);
  try{ const r=await api('/api/admin/missions',{method:'POST',body:{title:f.get('title'),provider_id:+f.get('provider_id'),category_id:+f.get('category_id'),points:+f.get('points'),conditions:f.get('conditions'),duration:f.get('duration'),external_url:f.get('external_url'),image_url:f.get('image_url')}}); PUB=null; toast(r.duplicate?'Déjà dans le site ✔️':'✅ Ajouté dans le site (+'+(r.points||0)+' pts)'); redraw(); }catch(err){toast('❌ '+err.message)} };
  const fs=$('#f-settings'); if (fs) fs.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target); const body={};
  body.treasury_cents=Math.round((+f.get('treasury_cents')||0)*100);
