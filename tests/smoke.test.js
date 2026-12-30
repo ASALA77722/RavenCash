@@ -1333,3 +1333,14 @@ test('R34 : barre du haut atteignable (cloche + solde épinglé mobile)', async 
     assert.ok(js.includes('top-notif-btn') && js.includes('/api/notifications'), 'cloche créée en JS avec compteur');
   } finally { proc.kill(); }
 });
+
+test('R35 : splash doré autour de l\'aigle + cluster du haut descendu', async () => {
+  const { proc, base } = await startServer(3228);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const home = await (await fetch(base + '/')).text();
+    assert.ok(home.includes('splash-emblem'), 'emblème autour du logo dans la page');
+    assert.ok(css.includes('R35') && css.includes('splashSpin') && css.includes('conic-gradient') && css.includes('splashPulse'), 'anneau d\'or tournant et halo dans style.css');
+    assert.ok(css.includes('calc(22px + env(safe-area-inset-top,0px))') && css.includes('right:70px'), 'solde descendu et aligné avec la cloche');
+  } finally { proc.kill(); }
+});
