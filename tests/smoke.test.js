@@ -1411,3 +1411,13 @@ test('R45 : révélation synchronisée avec le rendu (plus de flash de l\'ancien
     assert.ok(js.includes("addEventListener('rc:rendered', onRendered)") && js.includes('wipe.remove(), 680') && js.includes('2800'), 'le cercle attend le rendu, avec délai de sécurité');
   } finally { proc.kill(); }
 });
+
+test('R46 : bouton « Comment ça marche ? » + visite guidée en étapes', async () => {
+  const { proc, base } = await startServer(3236);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R46') && css.includes('.top-help-btn') && css.includes('helpIn'), 'bouton doré et carte animée dans style.css');
+    assert.ok(js.includes('top-help-btn') && js.includes('Comment ça marche ?') && js.includes('Bienvenue sur RavenCash') && js.includes('Étape '), 'bouton créé en JS avec les étapes de la visite');
+  } finally { proc.kill(); }
+});

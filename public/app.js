@@ -1115,3 +1115,58 @@ window.addEventListener('hashchange', route);
   setTimeout(placePill,400); setTimeout(placePill,1500);
   window.addEventListener('hashchange',function(){setTimeout(placePill,250);});
 }catch(e){}})();
+
+/* R46 : bouton « Comment ça marche ? » (à côté des trois traits) + visite guidée en étapes */
+(function(){try{
+  var STEPS=[
+    {icon:'👋',title:'Bienvenue sur RavenCash',text:'Ici, tu fais des missions (sondages, jeux, vidéos) et tu gagnes des ⭐ points. Gratuit, réservé aux 16 ans et plus.'},
+    {icon:'🚀',title:'Crée ton compte',text:'Inscris-toi avec ton email, puis clique le lien reçu par mail pour vérifier ton compte. C’est rapide — et nécessaire pour jouer.'},
+    {icon:'🎯',title:'Fais des missions',text:'Choisis une mission dans Missions et suis les instructions jusqu’au bout. Quand ta mission est validée, tu reçois tes ⭐ points.'},
+    {icon:'🏆',title:'Grimpe au classement',text:'Tes points te font monter dans le classement. Les meilleurs peuvent recevoir un don en euros, sans garantie. L’objectif collectif débloque les prix quand il est atteint.'},
+    {icon:'💰',title:'Ton portefeuille',text:'Tes points et ton solde se suivent dans ton tableau de bord. Les euros versés sont des dons volontaires de la plateforme — jamais un salaire, jamais un revenu garanti.'},
+    {icon:'💬',title:'Un souci ?',text:'Ouvre le menu ☰ puis Assistance pour nous écrire. Merci de jouer fair-play, et bons gains !'}
+  ];
+  var overlay=null, idx=0;
+  function build(){
+    if(overlay)return;
+    overlay=document.createElement('div');
+    overlay.className='help-overlay';
+    overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Comment ça marche ?');
+    overlay.innerHTML='<div class="help-card"><button type="button" class="help-close" aria-label="Fermer">✕</button><div class="help-icon"></div><p class="help-step"></p><h2 class="help-title"></h2><p class="help-text"></p><div class="help-dots"></div><div class="help-actions"><button type="button" class="btn ghost help-prev">← Retour</button><button type="button" class="btn help-next">Suivant →</button></div></div>';
+    document.body.appendChild(overlay);
+    overlay.querySelector('.help-close').onclick=closeHelp;
+    overlay.querySelector('.help-prev').onclick=function(){if(idx>0){idx--;render();}};
+    overlay.querySelector('.help-next').onclick=function(){if(idx<STEPS.length-1){idx++;render();}else{closeHelp();}};
+    overlay.addEventListener('click',function(e){if(e.target===overlay)closeHelp();});
+    document.addEventListener('keydown',function(e){
+      if(!overlay.classList.contains('open'))return;
+      if(e.key==='Escape')closeHelp();
+      else if(e.key==='ArrowRight'&&idx<STEPS.length-1){idx++;render();}
+      else if(e.key==='ArrowLeft'&&idx>0){idx--;render();}
+    });
+  }
+  function render(){
+    var s=STEPS[idx];
+    overlay.querySelector('.help-icon').textContent=s.icon;
+    overlay.querySelector('.help-title').textContent=s.title;
+    overlay.querySelector('.help-text').textContent=s.text;
+    overlay.querySelector('.help-step').textContent='Étape '+(idx+1)+' sur '+STEPS.length;
+    overlay.querySelector('.help-prev').style.visibility=idx===0?'hidden':'visible';
+    overlay.querySelector('.help-next').textContent=idx===STEPS.length-1?'C’est parti 🎉':'Suivant →';
+    var dots=overlay.querySelector('.help-dots');dots.innerHTML='';
+    STEPS.forEach(function(_,i){var d=document.createElement('i');if(i===idx)d.className='on';dots.appendChild(d);});
+  }
+  function openHelp(){build();idx=0;render();overlay.classList.add('open');try{overlay.querySelector('.help-next').focus({preventScroll:true});}catch(e){}}
+  function closeHelp(){if(overlay)overlay.classList.remove('open');}
+  function ensureBtn(){
+    if(document.querySelector('.top-help-btn'))return;
+    var bar=document.querySelector('.topbar');if(!bar)return;
+    var b=document.createElement('button');
+    b.type='button';b.className='top-help-btn';b.textContent='?';
+    b.setAttribute('aria-label','Comment ça marche ?');
+    b.onclick=openHelp;
+    bar.appendChild(b);
+  }
+  setTimeout(ensureBtn,300);
+  window.addEventListener('hashchange',function(){setTimeout(ensureBtn,250);});
+}catch(e){}})();
