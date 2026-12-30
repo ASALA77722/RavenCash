@@ -1275,3 +1275,24 @@ test('seed admin : ADMIN_EMAIL + ADMIN_PASSWORD créent le compte vérifié au d
     assert.equal(r.status, 401, 'mauvais mot de passe refusé');
   } finally { proc.kill(); }
 });
+
+test('ancienne base avec doublons : le démarrage survit aux index uniques (prod réelle)', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ravencash-olddb-'));
+  const dbPath = path.join(dir, 'old.db');
+  const odb = new DatabaseSync(dbPath);
+  odb.exec("CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, password_hash TEXT, name TEXT, dob TEXT DEFAULT '', role TEXT DEFAULT 'user', email_verified INTEGER DEFAULT 0, created_at INTEGER, referral_code TEXT DEFAULT '')");
+  odb.exec("CREATE TABLE missions(id INTEGER PRIMARY KEY AUTOINCREMENT, provider_id INTEGER, category_id INTEGER, title TEXT, reward_cents INTEGER, points INTEGER, enabled INTEGER DEFAULT 1, external_id TEXT DEFAULT '', created_at INTEGER)");
+  const insU = odb.prepare("INSERT INTO users(email,password_hash,name,role,email_verified,created_at,referral_code) VALUES(?,?,?,?,1,1000,'DUP12345')");
+  insU.run('vieux1@exemple.fr', 'x', 'Vieux1', 'user'); insU.run('vieux2@exemple.fr', 'x', 'Vieux2', 'user');
+  const insM = odb.prepare("INSERT INTO missions(provider_id,category_id,title,reward_cents,points,enabled,external_id,created_at) VALUES(2,5,'Doublon',50,25,0,'__postback__',1000)");
+  insM.run(); insM.run();
+  odb.close();
+  const { proc, base } = await startServer(3223, { DATABASE_PATH: dbPath });
+  try {
+    let r = await req(base, '/api/public');
+    assert.equal(r.status, 200, 'le site démarre malgré les doublons : ' + JSON.stringify(r.body).slice(0, 200));
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Neuf', email: 'neuf@exemple.fr', password: 'FortNeufR28!x9', dob: '1995-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+  } finally { proc.kill(); }
+});

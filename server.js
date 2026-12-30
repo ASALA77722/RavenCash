@@ -115,6 +115,11 @@ CREATE TABLE IF NOT EXISTS audit_logs(
  id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, action TEXT NOT NULL, detail TEXT DEFAULT '',
  created_at INTEGER NOT NULL, entry_hash TEXT DEFAULT '');`);
 
+// Index uniques des migrations : TOLÉRÉS en échec. Une ancienne base peut contenir
+// des doublons (missions __postback__ en double, codes parrainage hérités…) : la
+// création de l'index échoue alors — un index manquant ralentit à peine, mais un
+// démarrage bloqué met TOUT le site en « Erreur interne » (prod observée le 2026-12-24).
+const tryIdx = (sql) => { try { db.exec(sql); } catch (e) { console.warn('[RavenCash] Index ignoré (données existantes incompatibles) :', e.message); } };
 // Migration douce (bases existantes) : ajout de validation_mode si absent.
 {
   const provCols = db.prepare("PRAGMA table_info(providers)").all().map(c => c.name);
@@ -127,7 +132,7 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   const misCols = db.prepare("PRAGMA table_info(missions)").all().map(c => c.name);
   if (!misCols.includes('external_id')) db.exec("ALTER TABLE missions ADD COLUMN external_id TEXT DEFAULT ''");
   if (!misCols.includes('image_url')) db.exec("ALTER TABLE missions ADD COLUMN image_url TEXT DEFAULT ''");
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_missions_ext ON missions(provider_id, external_id) WHERE external_id<>''");
+  tryIdx("CREATE UNIQUE INDEX IF NOT EXISTS idx_missions_ext ON missions(provider_id, external_id) WHERE external_id<>''");
   const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
   if (!userCols.includes('referral_code')) db.exec("ALTER TABLE users ADD COLUMN referral_code TEXT DEFAULT ''");
   if (!userCols.includes('referred_by')) db.exec("ALTER TABLE users ADD COLUMN referred_by INTEGER NOT NULL DEFAULT 0");
@@ -143,7 +148,7 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   if (!userCols.includes('backup_codes')) db.exec("ALTER TABLE users ADD COLUMN backup_codes TEXT DEFAULT ''");
   if (!userCols.includes('terms_version')) db.exec("ALTER TABLE users ADD COLUMN terms_version TEXT DEFAULT ''");
   if (!userCols.includes('terms_accepted_at')) db.exec("ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER DEFAULT 0");
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_provider ON users(provider, provider_id) WHERE provider<>''");
+  tryIdx("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_provider ON users(provider, provider_id) WHERE provider<>''");
   const auditCols = db.prepare("PRAGMA table_info(audit_logs)").all().map(c => c.name);
   if (!auditCols.includes('entry_hash')) db.exec("ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT DEFAULT ''");
 }
@@ -171,7 +176,7 @@ if (!getSetting('require_verified_v1', '')) { if (String(getSetting('require_ver
 // Codes de parrainage des comptes créés avant le système : génération unique si manquant.
 for (const u of db.prepare("SELECT id FROM users WHERE referral_code='' OR referral_code IS NULL").all())
   db.prepare('UPDATE users SET referral_code=? WHERE id=?').run(freshRefCode(), u.id);
-db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refcode ON users(referral_code) WHERE referral_code<>''");
+tryIdx("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refcode ON users(referral_code) WHERE referral_code<>''");
 // Nouveau taux points (55 pts/€) : les missions existantes sont recalculées une seule fois.
 if (!getSetting('points_rate_v1', '')) {
   for (const m of db.prepare('SELECT id, reward_cents FROM missions').all()) db.prepare('UPDATE missions SET points=? WHERE id=?').run(pointsFor(m.reward_cents), m.id);
@@ -572,8 +577,12 @@ async function seed() {
       console.error('[RavenCash] Production : ADMIN_PASSWORD faible (' + seedPwErr + ') — administrateur initial NON créé. Choisis un mot de passe plus fort puis redémarre.');
     } else {
       if (seedPwErr) console.log('[RavenCash] Attention : ADMIN_PASSWORD faible (' + seedPwErr + ') — choisis un mot de passe plus fort.');
-      db.prepare('INSERT INTO users(email,password_hash,name,dob,role,email_verified,created_at) VALUES(?,?,?,?,?,1,?)')
-        .run(process.env.ADMIN_EMAIL.toLowerCase(), await hashPw(process.env.ADMIN_PASSWORD), process.env.ADMIN_NAME || 'Administrateur RavenCash', process.env.ADMIN_DOB || '', 'admin', now());
+      const seedEmail = process.env.ADMIN_EMAIL.toLowerCase();
+      const seedHash = await hashPw(process.env.ADMIN_PASSWORD);
+      const existant = db.prepare('SELECT id FROM users WHERE email=?').get(seedEmail);
+      if (existant) db.prepare("UPDATE users SET password_hash=?, role='admin', email_verified=1 WHERE id=?").run(seedHash, existant.id);
+      else db.prepare('INSERT INTO users(email,password_hash,name,dob,role,email_verified,created_at) VALUES(?,?,?,?,?,1,?)')
+        .run(seedEmail, seedHash, process.env.ADMIN_NAME || 'Administrateur RavenCash', process.env.ADMIN_DOB || '', 'admin', now());
       console.log('[RavenCash] Administrateur créé depuis ADMIN_EMAIL / ADMIN_PASSWORD.');
     }
   }
