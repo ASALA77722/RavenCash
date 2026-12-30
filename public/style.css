@@ -775,3 +775,9 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   .raven-peek{width:52px;opacity:.85}
   .raven-peek.pos2{width:60px}
 }
+
+/* ===== R43 : transition de page plus fluide, doré foncé comme le fond de l'accueil =====
+   Disque brun-doré profond (#171208 au bord = la teinte du haut du fond de l'accueil),
+   halo doré discret, et surtout une courbe d'accélération douce (.7s) au lieu du
+   .48s sec d'avant : le cercle grandit et se rétracte sans à-coup. */
+.page-wipe{background:radial-gradient(circle at 38% 34%,#43351a 0%,#2a2110 55%,#171208 100%);box-shadow:0 0 56px rgba(179,155,94,.22),inset 0 0 90px rgba(0,0,0,.45);transition:transform .7s cubic-bezier(.22,.61,.36,1),opacity .6s ease}

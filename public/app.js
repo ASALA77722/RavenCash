@@ -998,9 +998,9 @@ document.addEventListener('click', (e) => {
     location.hash = target; // change la page sous le cercle plein écran (le hashchange déclenche route())
     setTimeout(() => {
       wipe.classList.add('out');
-      setTimeout(() => wipe.remove(), 520);
-    }, 90);
-  }, 500);
+      setTimeout(() => wipe.remove(), 680);
+    }, 120);
+  }, 680);
 });
 window.addEventListener('hashchange', route);
 (async()=>{

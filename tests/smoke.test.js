@@ -1383,12 +1383,12 @@ test('R42 : corbeaux argentés d\'origine restaurés (fin du contour doré)', as
   } finally { proc.kill(); }
 });
 
-test('R42 : transition et corbeaux restaurés comme avant (fond noir)', async () => {
+test('R43 : transition fluide doré foncé comme le fond de l\'accueil', async () => {
   const { proc, base } = await startServer(3233);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R42') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#454f5f') && css.includes('#161a20 100%'), 'transition fond noir comme avant');
-    assert.ok(!js.includes('144,62 156,62') && js.includes('translateX(-118%)') && js.includes('fill="#aeb8c6"'), 'corbeaux argentés comme avant, sans bijou');
+    assert.ok(css.includes('R43') && css.includes('#171208 100%') && css.includes('transition:transform .7s cubic-bezier(.22,.61,.36,1)'), 'disque doré foncé qui épouse le fond de l\'accueil, mouvement doux');
+    assert.ok(!js.includes('144,62 156,62') && js.includes('translateX(-118%)') && js.includes('wipe.remove(), 680'), 'corbeaux d\'origine conservés + transition plus lente');
   } finally { proc.kill(); }
 });
