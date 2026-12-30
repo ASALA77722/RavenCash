@@ -1016,22 +1016,7 @@ window.addEventListener('hashchange', route);
  try { await route(); } finally { hideSplash(); }
 })();
 
-/* ===== R32 : poussière d'or flottante + tilt 3D qui suit le curseur ===== */
-(function(){try{
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  var box=document.createElement('div');box.className='gold-dust';box.setAttribute('aria-hidden','true');
-  for(var i=0;i<22;i++){
-    var p=document.createElement('i');
-    var s=(3+Math.random()*4).toFixed(1);
-    p.style.left=(Math.random()*100).toFixed(1)+'%';
-    p.style.width=s+'px';p.style.height=s+'px';
-    p.style.animationDuration=(9+Math.random()*11).toFixed(1)+'s';
-    p.style.animationDelay=(-Math.random()*18).toFixed(1)+'s';
-    if(i%3===0)p.className='diamond';
-    box.appendChild(p);
-  }
-  document.body.appendChild(box);
-}catch(e){}})();
+/* R33 : tilt 3D doux au curseur (poussière d'or supprimee : mouvements valeur uniquement) */
 (function(){try{
   if(!window.matchMedia('(hover:hover) and (pointer:fine)').matches)return;
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -1048,6 +1033,6 @@ window.addEventListener('hashchange', route);
     card.style.setProperty('--mx',(px*100).toFixed(1)+'%');
     card.style.setProperty('--my',(py*100).toFixed(1)+'%');
     card.style.transition='transform .12s ease-out';
-    card.style.transform='perspective(900px) rotateX('+((0.5-py)*8).toFixed(2)+'deg) rotateY('+((px-0.5)*10).toFixed(2)+'deg) translateY(-6px) scale(1.02)';
+    card.style.transform='perspective(900px) rotateX('+((0.5-py)*5).toFixed(2)+'deg) rotateY('+((px-0.5)*6).toFixed(2)+'deg) translateY(-6px) scale(1.02)';
   },{passive:true});
 }catch(e){}})();

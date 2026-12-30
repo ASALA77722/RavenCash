@@ -1314,12 +1314,12 @@ test('palette luxe R31 : or champagne mat désaturé sur noir chaud, zéro jaune
   } finally { proc.kill(); }
 });
 
-test('R32 : textures, poussière d\'or animée et tilt 3D curseur', async () => {
+test('R33 : zéro mouvement déco, lumière sur l\'or uniquement', async () => {
   const { proc, base } = await startServer(3226);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R32') && css.includes('feTurbulence') && css.includes('floatUp') && css.includes('auroraMove'), 'textures et mouvements dans style.css');
-    assert.ok(js.includes('gold-dust') && js.includes('pointermove'), 'poussière d\'or et tilt dans app.js');
+    assert.ok(css.includes('R33') && css.includes('feTurbulence') && css.includes('.gold-dust{display:none') && css.includes('#mainnav'), 'mouvements déco coupés, barre basse mobile, textures conservées');
+    assert.ok(!js.includes('gold-dust') && js.includes('pointermove'), 'zéro poussière d\'or dans app.js, tilt doux conservé');
   } finally { proc.kill(); }
 });
