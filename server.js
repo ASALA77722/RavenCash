@@ -1401,6 +1401,69 @@ if (P === '/api/me' && M === 'GET') return sj(200, { user: user ? { ...pubUser(u
         .run(provId, catId, title, str(body.description, 2000), reward, pts, str(body.conditions, 1000), str(body.duration, 80), extUrl, imgUrl, now()).lastInsertRowid;
       audit(user.id, 'mission_create', title); return sj(201, { ok: true, id, points: pts, reward_cents: reward });
     }
+    if (P === '/api/admin/missions/resolve' && M === 'POST') {
+      // Lecture automatique d'un lien d'offre Moonetix : titre, description, photo, catégorie, points.
+      if (rateLimited('resolve:' + user.id, 20, 3600e3)) return sj(429, { error: 'Trop de lectures : réessaie dans une heure.' });
+      const rawUrl = str(body.url || body.external_url || '', 2000).trim();
+      const om = rawUrl.match(/\/offer\/(\d+)/);
+      if (!/^https?:\/\//i.test(rawUrl) || !om) return sj(400, { error: 'Lien Moonetix d’offre requis : colle un lien qui contient /offer/ puis le numéro de l’offre.' });
+      const offerId = om[1];
+      const out = { ok: false, title: 'Offre n°' + offerId, description: '', category_slug: 'offres', points: null, image_url: '', conditions: '', message: '' };
+      const prov = db.prepare("SELECT * FROM providers WHERE postback_auth='moonetix' ORDER BY id LIMIT 1").get();
+      // 1) API officielle Moonetix (données complètes France : titre, photo, catégorie, payout, objectifs)
+      if (prov && prov.offers_api_key) {
+        try {
+          const base = (prov.api_url && /^https?:\/\//.test(prov.api_url.trim())) ? prov.api_url.trim() : 'https://api.moonetix.com/v1/offers';
+          const qs = new URLSearchParams({ user_id: String(user.id), country: 'FR', offer_id: offerId });
+          const res = await fetch(base + (base.includes('?') ? '&' : '?') + qs.toString(), { headers: { Authorization: 'Bearer ' + prov.offers_api_key, Accept: 'application/json' }, signal: AbortSignal.timeout(9000), redirect: 'manual' });
+          const data = await res.json().catch(() => null);
+          const o = data && Array.isArray(data.offers) ? data.offers.find(x => String(x.id) === offerId) : null;
+          if (o && o.title) {
+            const catMap = { game: 'jeux', survey: 'sondages', app: 'applications' };
+            const pc = Math.round((parseFloat(o.payout_usd) || 0) * 100);
+            out.title = String(o.title).slice(0, 160);
+            out.description = String(o.description || '').slice(0, 2000);
+            out.category_slug = catMap[String(o.category || '').toLowerCase()] || 'offres';
+            out.image_url = validHttpUrl(String(o.thumbnail_url || '')) ? String(o.thumbnail_url) : '';
+            out.points = pc > 0 ? pointsFor(pc) : (Math.max(0, Math.round(+o.reward || 0)) || null);
+            if (Array.isArray(o.goals) && o.goals.length) out.conditions = ('🎯 ' + o.goals.map(g => String(g.name || '')).filter(Boolean).join(' → ')).slice(0, 1000);
+            if (o.payout_type === 'revshare' && o.revshare && o.revshare.label) out.conditions = ('Récompense variable : ' + o.revshare.label + '. ' + out.conditions).slice(0, 1000);
+            out.ok = true; out.source = 'api';
+          }
+        } catch {}
+      }
+      // 2) Repli : lecture de la page publique de l'offre (lien signé pour l'admin, métadonnées)
+      if (!out.ok && prov && prov.wall_url) {
+        try {
+          const am = String(prov.wall_url).match(/wall\.moonetix\.com\/([^/?#]+)/);
+          if (am) {
+            const hh = prov.api_key ? crypto.createHmac('sha256', prov.api_key).update(String(user.id)).digest('hex') : '';
+            const pageUrl = 'https://wall.moonetix.com/' + am[1] + '/offer/' + offerId + '?user_id=' + user.id + (hh ? '&hash=' + hh : '');
+            const res = await fetch(pageUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' }, signal: AbortSignal.timeout(9000) });
+            let html = await res.text();
+            if (html.length > 3000000) html = html.slice(0, 3000000);
+            const dec = (x) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+            const meta = (prop) => { const m = html.match(new RegExp('<meta[^>]+(?:property|name)="' + prop + '"[^>]+content="([^"]*)"', 'i')) || html.match(new RegExp('<meta[^>]+content="([^"]*)"[^>]+(?:property|name)="' + prop + '"', 'i')); return m ? dec(m[1]) : ''; };
+            let t = meta('og:title') || meta('twitter:title');
+            if (!t) { const tm = html.match(/<title>([^<]*)<\/title>/i); if (tm) t = dec(tm[1]).replace(/\s*\|.*$/, ''); }
+            if (t && !/not available|expir/i.test(t) && !/not available|expir/i.test(html.slice(0, 6000))) {
+              out.title = t.slice(0, 160);
+              out.description = (meta('og:description') || meta('description') || '').slice(0, 2000);
+              const img = meta('og:image') || meta('twitter:image');
+              out.image_url = validHttpUrl(img) ? img : '';
+              const rv = html.match(/([\d,]{2,})\s*Raven/i);
+              if (rv) { const raven = parseInt(rv[1].replace(/,/g, ''), 10); if (raven > 0) out.points = pointsFor(Math.max(1, Math.round(raven * 100 / 55))); }
+              const tt = (out.title + ' ' + out.description).toLowerCase();
+              out.category_slug = /sondage|survey/.test(tt) ? 'sondages' : /vid[eé]o|watch/.test(tt) ? 'videos' : /jeu|game|play|level|niveaux/.test(tt) ? 'jeux' : /appli|application/.test(tt) ? 'applications' : 'offres';
+              out.ok = true; out.source = 'page';
+            }
+          }
+        } catch {}
+      }
+      if (!out.ok) out.message = 'Moonetix ne m’a pas laissé lire cette offre depuis le serveur (réseau ou pays différent). J’ai mis le nom deviné : complète les points (et la photo si tu l’as) à la main.';
+      audit(user.id, 'mission_resolve', offerId + ' (' + (out.source || 'deviné') + ')');
+      return sj(200, out);
+    }
     if (P.startsWith('/api/admin/missions/') && M === 'POST') { const id = +P.split('/')[4]; if (!db.prepare('SELECT id FROM missions WHERE id=?').get(id)) return sj(404, { error: 'Mission introuvable.' }); db.prepare('UPDATE missions SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id); audit(user.id, 'mission_toggle', '' + id); return sj(200, { ok: true }); }
     if (P === '/api/admin/conversions' && M === 'GET') return sj(200, { items: db.prepare(`SELECT c.*, u.email, m.title, p.name provider_name FROM conversions c JOIN users u ON u.id=c.user_id JOIN missions m ON m.id=c.mission_id JOIN providers p ON p.id=c.provider_id ORDER BY c.id DESC LIMIT 200`).all() });
     if (P.startsWith('/api/admin/conversions/') && M === 'POST') {

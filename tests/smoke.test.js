@@ -1239,3 +1239,25 @@ test('admin rapide : titre d’offre Moonetix deviné + catégorie devinée', as
     assert.ok(appJs.includes('deviner') && appJs.includes('Raven') && appJs.includes('se signent tout seuls'), 'UI admin : catégorie auto + astuce Raven + signature expliquée');
   } finally { proc.kill(); }
 });
+
+test('lecture auto du lien Moonetix dans l’admin : repli propre sans réseau', async () => {
+  const { proc, base } = await startServer(3221);
+  try {
+    let r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Admin Lecture', email: 'admin-lecture@test.fr', password: 'RecetteForte42!', dob: '1990-01-01', accept_terms: true } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const adminTok = r.body.token;
+    // Lien sans /offer/<id> : refus clair
+    r = await req(base, '/api/admin/missions/resolve', { method: 'POST', token: adminTok, body: { url: 'https://example.com/quelque-chose' } });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    // Lien Moonetix sans fournisseur Moonetix configuré dans cette base : repli deviné, pas de crash
+    r = await req(base, '/api/admin/missions/resolve', { method: 'POST', token: adminTok, body: { url: 'https://wall.moonetix.com/app123/offer/8895243?user_id={USER_ID}&hash={HASH}' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.ok, false);
+    assert.equal(r.body.title, 'Offre n°8895243');
+    // Sans connexion : refusé
+    r = await req(base, '/api/admin/missions/resolve', { method: 'POST', body: { url: 'https://wall.moonetix.com/app123/offer/1?user_id={USER_ID}&hash={HASH}' } });
+    assert.ok(r.status === 401 || r.status === 403 || r.status === 428, 'lecture réservée à l’admin connecté, reçu ' + r.status);
+    const appJs = await (await fetch(base + '/app.js')).text();
+    assert.ok(appJs.includes('btn-resolve') && appJs.includes('Tout remplir depuis le lien') && appJs.includes('data-slug') && appJs.includes('/api/admin/missions/resolve'), 'UI admin : bouton de lecture automatique présent');
+  } finally { proc.kill(); }
+});
