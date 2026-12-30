@@ -868,3 +868,11 @@ body{background:
 
 /* ===== R50 : l'aigle du logo (détaillé) au centre de l'anneau, fini la tête abstraite ===== */
 .page-emblem-ring svg{width:92px;height:auto}
+
+/* ===== R51 : fond de transition noir neutre (fini le lavis brun-olive) =====
+   Le disque épouse le fond noir neutre du site ; le doré reste présent via
+   l'anneau, le halo et l'aigle. L'aigle est cloné depuis le logo de la barre
+   du haut (.raven-logo), toujours dans le DOM — le splash, lui, est retiré
+   après le chargement (el.remove()), d'où le repli "tête abstraite" en capture. */
+.page-wipe{background:radial-gradient(circle at 38% 34%,#33302a 0%,#1c1e22 55%,#101216 100%);box-shadow:0 0 56px rgba(212,175,55,.16),inset 0 0 90px rgba(0,0,0,.5)}
+.page-emblem-ring svg{width:96px;height:auto}

@@ -1440,12 +1440,12 @@ test('R48 : or métal #D4AF37 (plus clair que #C5A24D) sur fonds neutres', async
   } finally { proc.kill(); }
 });
 
-test('R49 : transition façon splash (anneau d\'or tournant autour du corbeau)', async () => {
+test('R51 : fond noir neutre + vrai aigle du logo dans l\'anneau', async () => {
   const { proc, base } = await startServer(3239);
   try {
     const css = await (await fetch(base + '/style.css')).text();
     const js = await (await fetch(base + '/app.js')).text();
-    assert.ok(css.includes('R49') && css.includes('.page-emblem') && css.includes('pageSpin') && css.includes('conic-gradient'), 'anneau doré tournant dans style.css');
-    assert.ok(js.includes('page-emblem-ring') && js.includes('splash-svg') && js.includes('cloneNode'), 'emblème avec l’aigle du logo cloné, pas la tête abstraite');
+    assert.ok(css.includes('R51') && css.includes('.page-emblem') && css.includes('pageSpin') && css.includes('#101216 100%'), 'anneau doré tournant sur fond noir neutre');
+    assert.ok(js.includes('page-emblem-ring') && js.includes('.topbar .raven-logo') && js.includes('cloneNode'), 'aigle cloné depuis le logo de la barre du haut (toujours présent)');
   } finally { proc.kill(); }
 });

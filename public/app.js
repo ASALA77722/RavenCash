@@ -996,7 +996,7 @@ document.addEventListener('click', (e) => {
   emblem.className='page-emblem';
   emblem.innerHTML='<div class="page-emblem-ring"></div><div class="page-emblem-word">Raven<span>Cash</span></div>';
   const _ring=emblem.querySelector('.page-emblem-ring');
-  const _src=document.querySelector('.splash-svg');
+  const _src=document.querySelector('.topbar .raven-logo')||document.querySelector('.splash-svg');
   if(_src){ _ring.appendChild(_src.cloneNode(true)); }else{ _ring.innerHTML=RAVEN_HEAD_SVG; }
   document.body.appendChild(emblem);
   requestAnimationFrame(()=>emblem.classList.add('show'));
