@@ -1301,7 +1301,7 @@ test('peau R29 : dégradés colorés et tilt 3D servis', async () => {
   const { proc, base } = await startServer(3224);
   try {
     const css = await (await fetch(base + '/style.css')).text();
-    assert.ok(css.includes('R31') && css.includes('rotateX(4deg)') && css.includes('197,162,77') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
+    assert.ok(css.includes('R31') && css.includes('rotateX(4deg)') && css.includes('212,175,55') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
   } finally { proc.kill(); }
 });
 
@@ -1309,7 +1309,7 @@ test('palette luxe R31 : or champagne mat désaturé sur noir chaud, zéro jaune
   const { proc, base } = await startServer(3225);
   try {
     const css = await (await fetch(base + '/style.css')).text();
-    assert.ok(css.includes('#C5A24D') && css.includes('197,162,77') && css.includes('229,197,131') && !css.includes('#B39B5E') && !css.includes('#D4AF37'), 'or riche et champagne présents, sans jaune vif');
+    assert.ok(css.includes('#D4AF37') && css.includes('212,175,55') && css.includes('234,208,144') && !css.includes('#B39B5E'), 'or métal #D4AF37 appliqué, champagne assorti');
     assert.ok(!css.includes('#2dd4bf') && !css.includes('#8b7cf6') && !css.includes('45,212,191') && !css.includes('139,124,246'), 'aucune trace turquoise/violet');
   } finally { proc.kill(); }
 });
@@ -1350,7 +1350,7 @@ test('R36 : barre basse libérée du flou du haut + texte doré avec repli solid
   try {
     const css = await (await fetch(base + '/style.css')).text();
     assert.ok(css.includes('R36') && css.includes('.topbar{backdrop-filter:none!important'), 'flou de la barre du haut retiré (fixed libéré)');
-    assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#E5C583'), 'texte doré : repli couleur or puis dégradé si supporté');
+    assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#EAD090'), 'texte doré : repli couleur or puis dégradé si supporté');
   } finally { proc.kill(); }
 });
 
@@ -1427,6 +1427,15 @@ test('R47 : noirs neutres partout, or riche en accent seulement', async () => {
   try {
     const css = await (await fetch(base + '/style.css')).text();
     assert.ok(css.includes('R47') && css.includes('--bg:#0b0c0e') && css.includes('--surface:#15171b') && css.includes('--line:#262b33'), 'surfaces neutres non marrons');
-    assert.ok(css.includes('#C5A24D') && css.includes('linear-gradient(155deg,#141518'), 'fond neutre avec halos dorés discrets');
+    assert.ok(css.includes('#D4AF37') && css.includes('linear-gradient(155deg,#141518'), 'fond neutre avec halos dorés discrets');
+  } finally { proc.kill(); }
+});
+
+test('R48 : or métal #D4AF37 (plus clair que #C5A24D) sur fonds neutres', async () => {
+  const { proc, base } = await startServer(3238);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('R48') && css.includes('#D4AF37') && css.includes('212,175,55'), 'or #D4AF37 appliqué');
+    assert.ok(css.includes('--bg:#0b0c0e') && css.includes('--surface:#15171b'), 'fonds neutres inchangés (pas d\'effet marron)');
   } finally { proc.kill(); }
 });
