@@ -1382,3 +1382,13 @@ test('R39 : transition de page dorée, corbeaux noirs visibles dessus', async ()
     assert.ok(js.includes('fill="#B39B5E"') && js.includes('stroke="#D9C69C"'), 'corbeaux à contour doré');
   } finally { proc.kill(); }
 });
+
+test('R40 : transition bronze profond + corbeaux voleurs de bijoux traversants', async () => {
+  const { proc, base } = await startServer(3233);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R40') && css.includes('.page-wipe{background:radial-gradient(circle at 38% 34%,#D9C69C') && css.includes('#93783F 80%,#6e5518'), 'disque bronze profond, fini le jaune clair');
+    assert.ok(js.includes('144,62 156,62') && js.includes('118vw') && js.includes('31vw'), 'bijou au bec + vol traversant au centre');
+  } finally { proc.kill(); }
+});

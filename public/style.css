@@ -756,3 +756,11 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   .raven-peek{width:68px;opacity:1}
   .raven-peek.pos2{width:78px}
 }
+
+/* ===== R40 : transition de page bronze PROFOND (fini le jaune clair qui brûle les yeux)
+   + corbeaux “voleurs de bijoux” bien visibles sur mobile ===== */
+.page-wipe{background:radial-gradient(circle at 38% 34%,#D9C69C 0%,#B39B5E 48%,#93783F 80%,#6e5518 100%);box-shadow:0 0 56px rgba(179,155,94,.32),inset 0 0 90px rgba(70,52,10,.45)}
+@media (max-width:760px){
+  .raven-peek{width:84px}
+  .raven-peek.pos2{width:96px}
+}

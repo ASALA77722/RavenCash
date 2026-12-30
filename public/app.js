@@ -930,32 +930,32 @@ document.addEventListener('click', e=>{ if (e.target.closest('#mainnav a')){ $('
    vérifier), puis repartent. Bec massif et dominant, regard menaçant.
    Le corbeau du logo, lui, ne bouge jamais. */
 const RAVEN_HEAD_PATH = "M2 110 L18 72 L26 58 C24 44 30 32 44 24 L62 14 L80 15 L92 24 L100 34 L152 58 L98 62 L106 72 L88 72 L98 84 L76 82 L82 94 L58 90 C40 98 20 104 2 110 Z";
-const RAVEN_HEAD_SVG = `<svg viewBox="0 0 160 110" aria-hidden="true"><path d="${RAVEN_HEAD_PATH}" fill="#B39B5E" opacity=".8" transform="translate(-2.5,-2.5)"/><path d="${RAVEN_HEAD_PATH}" fill="#05070a"/><path d="M100 34 L152 58" stroke="#D9C69C" stroke-width="1.6" opacity=".8" fill="none"/><path d="M98 57 C118 59 136 58 149 58" stroke="#3d4652" stroke-width="1.8" fill="none"/><ellipse cx="106" cy="42" rx="4" ry="2" transform="rotate(28 106 42)" fill="#39424e"/><path d="M60 24 L88 31" stroke="#d3dae4" stroke-width="4" stroke-linecap="round" opacity=".95"/><polygon points="69,34 85,37 82,44 68,42" fill="#eef2f7"/><circle cx="77" cy="39" r="2.2" fill="#05070a"/><path d="M44 30 C54 38 60 48 63 60 M34 44 C44 52 50 62 52 74 M74 66 C70 76 62 84 52 89" stroke="#252d36" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+const RAVEN_HEAD_SVG = `<svg viewBox="0 0 160 110" aria-hidden="true"><path d="${RAVEN_HEAD_PATH}" fill="#B39B5E" opacity=".8" transform="translate(-2.5,-2.5)"/><path d="${RAVEN_HEAD_PATH}" fill="#05070a"/><path d="M100 34 L152 58" stroke="#D9C69C" stroke-width="1.6" opacity=".8" fill="none"/><path d="M98 57 C118 59 136 58 149 58" stroke="#3d4652" stroke-width="1.8" fill="none"/><ellipse cx="106" cy="42" rx="4" ry="2" transform="rotate(28 106 42)" fill="#39424e"/><path d="M60 24 L88 31" stroke="#d3dae4" stroke-width="4" stroke-linecap="round" opacity=".95"/><polygon points="69,34 85,37 82,44 68,42" fill="#eef2f7"/><circle cx="77" cy="39" r="2.2" fill="#05070a"/><path d="M44 30 C54 38 60 48 63 60 M34 44 C44 52 50 62 52 74 M74 66 C70 76 62 84 52 89" stroke="#252d36" stroke-width="2" fill="none" stroke-linecap="round"/><polygon points="144,62 156,62 152,71 148,75 144,71" fill="#dff3f8" stroke="#8fc7d9" stroke-width="1"/><path d="M144 62 L156 62 M148 75 L144 71 M152 71 L148 75 M152 71 L156 62" stroke="#8fc7d9" stroke-width=".8" fill="none"/><circle cx="150" cy="58" r="1.6" fill="#ffffff"/></svg>`;
 function reducedMotion(){ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
 function peekRavens(){
   if (reducedMotion()) return;
   document.querySelectorAll('.raven-peek').forEach(x => x.remove());
+  // Vol rapide et lisible : le corbeau fonce au centre, plonge pour saisir
+  // le bijou du bec, puis repart à toute vitesse de l'autre côté de l'écran.
   const framesL = [
-    { transform: 'translateX(-118%) translateY(8px) rotate(-6deg)',  offset: 0 },
-    { transform: 'translateX(-30%) translateY(0) rotate(0deg)',      offset: 0.26 },
-    { transform: 'translateX(-25%) translateY(-6px) rotate(-9deg)',  offset: 0.41 },
-    { transform: 'translateX(-22%) translateY(6px) rotate(9deg)',    offset: 0.57 },
-    { transform: 'translateX(-29%) translateY(-2px) rotate(-3deg)',  offset: 0.71 },
-    { transform: 'translateX(-118%) translateY(6px) rotate(5deg)',   offset: 1 },
+    { transform: 'translateX(-130%) translateY(10px) rotate(-7deg)',  offset: 0 },
+    { transform: 'translateX(24vw) translateY(0) rotate(2deg)',       offset: 0.38 },
+    { transform: 'translateX(31vw) translateY(18px) rotate(11deg)',   offset: 0.5 },
+    { transform: 'translateX(35vw) translateY(-10px) rotate(-5deg)',  offset: 0.63 },
+    { transform: 'translateX(118vw) translateY(-28px) rotate(-11deg)', offset: 1 },
   ];
   const framesR = [
-    { transform: 'translateX(118%) translateY(8px) rotate(6deg)',   offset: 0 },
-    { transform: 'translateX(30%) translateY(0) rotate(0deg)',       offset: 0.26 },
-    { transform: 'translateX(25%) translateY(-6px) rotate(9deg)',    offset: 0.41 },
-    { transform: 'translateX(22%) translateY(6px) rotate(-9deg)',    offset: 0.57 },
-    { transform: 'translateX(29%) translateY(-2px) rotate(3deg)',    offset: 0.71 },
-    { transform: 'translateX(118%) translateY(6px) rotate(-5deg)',   offset: 1 },
+    { transform: 'translateX(130%) translateY(10px) rotate(7deg)',    offset: 0 },
+    { transform: 'translateX(-24vw) translateY(0) rotate(-2deg)',     offset: 0.38 },
+    { transform: 'translateX(-31vw) translateY(18px) rotate(-11deg)', offset: 0.5 },
+    { transform: 'translateX(-35vw) translateY(-10px) rotate(5deg)',  offset: 0.63 },
+    { transform: 'translateX(-118vw) translateY(-28px) rotate(11deg)', offset: 1 },
   ];
-  // trois hauteurs de chaque côté ; les paires sortent en cascade rapide (0 / 100 / 200 ms)
+  // Trois corbeaux en cascade rapide, chacun sa hauteur, départs alternés gauche/droite
   const specs = [
-    ['left',  'pos1', 0],   ['right', 'pos1', 0],
-    ['left',  'pos2', 100], ['right', 'pos2', 100],
-    ['left',  'pos3', 200], ['right', 'pos3', 200],
+    ['left',  'pos1', 0],
+    ['right', 'pos2', 90],
+    ['left',  'pos3', 180],
   ];
   for (const [side, pos, delay] of specs) {
     const el = document.createElement('div');
@@ -965,10 +965,10 @@ function peekRavens(){
     document.body.appendChild(el);
     try {
       el.animate(side === 'left' ? framesL : framesR,
-        { duration: 840, delay, easing: 'cubic-bezier(.34,1.25,.5,1)', fill: 'both' });
+        { duration: 1050, delay, easing: 'cubic-bezier(.3,.65,.4,1)', fill: 'both' });
     } catch {}
   }
-  setTimeout(() => document.querySelectorAll('.raven-peek').forEach(x => x.remove()), 1200);
+  setTimeout(() => document.querySelectorAll('.raven-peek').forEach(x => x.remove()), 1350);
 }
 
 /* Transition de page depuis le bouton : un cercle lumineux part du point de clic,
