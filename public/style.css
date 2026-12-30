@@ -716,3 +716,21 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   .hero h1 .green,.logo .green,.splash-word .green,.stat b.green{background:linear-gradient(92deg,#F6E7BC,#D9C69C 55%,#B39B5E);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none}
   .hero h1 .green{background-size:220% 100%}
 }
+
+/* ===== R37 : retour du menu ☰ (les trois traits) — la barre du bas disparaît =====
+   Mobile : burger 48px visible en haut à droite (ordre après la cloche),
+   navigation en panneau déroulant sous la barre du haut (classe .open du JS existant),
+   pastille solde décalée pour laisser la place cloche + burger. */
+@media (max-width:760px){
+  .topbar .burger{display:grid!important;place-items:center;width:48px;height:48px;min-height:48px;border-radius:12px;font-size:20px;order:3;flex:none}
+  .top-notif-btn{order:2}
+  .logo{min-width:0}
+  .logo-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  nav#mainnav{display:none;position:absolute;top:100%;left:0;right:0;bottom:auto;z-index:55;flex-direction:column!important;align-items:stretch;gap:4px;padding:12px 16px;background:#14110b;border-bottom:1px solid rgba(217,198,156,.30);box-shadow:0 24px 40px rgba(0,0,0,.55);overflow:visible}
+  nav#mainnav.open{display:flex!important}
+  nav#mainnav a{flex:none;text-align:left;padding:13px 10px!important;border-bottom:1px solid rgba(217,198,156,.10)!important;font-size:15px;border-radius:10px;white-space:normal}
+  nav#mainnav button{flex:none;text-align:left;padding:13px 10px;border-radius:10px;font-size:15px}
+  nav#mainnav #nav-auth{display:contents}
+  nav#mainnav .balance-pill{right:128px}
+  main{padding-bottom:64px}
+}

@@ -1353,3 +1353,12 @@ test('R36 : barre basse libérée du flou du haut + texte doré avec repli solid
     assert.ok(css.includes('@supports') && css.includes('background-clip:text') && css.includes('-webkit-text-fill-color:#D9C69C'), 'texte doré : repli couleur or puis dégradé si supporté');
   } finally { proc.kill(); }
 });
+
+test('R37 : menu burger restauré, navigation en panneau déroulant', async () => {
+  const { proc, base } = await startServer(3230);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('R37') && css.includes('.topbar .burger{display:grid'), 'burger 48px visible sur mobile');
+    assert.ok(css.includes('nav#mainnav.open{display:flex') && css.includes('position:absolute;top:100%'), 'navigation déroulante sous la barre du haut');
+  } finally { proc.kill(); }
+});
