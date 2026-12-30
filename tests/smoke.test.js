@@ -1281,7 +1281,7 @@ test('ancienne base avec doublons : le démarrage survit aux index uniques (prod
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ravencash-olddb-'));
   const dbPath = path.join(dir, 'old.db');
   const odb = new DatabaseSync(dbPath);
-  odb.exec("CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, password_hash TEXT, name TEXT, dob TEXT DEFAULT '', role TEXT DEFAULT 'user', email_verified INTEGER DEFAULT 0, created_at INTEGER, referral_code TEXT DEFAULT '')");
+  odb.exec("CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, password_hash TEXT, name TEXT, dob TEXT DEFAULT '', role TEXT DEFAULT 'user', status TEXT DEFAULT 'active', email_verified INTEGER DEFAULT 0, verify_token TEXT DEFAULT '', reset_token TEXT DEFAULT '', reset_expires INTEGER DEFAULT 0, signup_ip TEXT DEFAULT '', device_id TEXT DEFAULT '', flagged INTEGER NOT NULL DEFAULT 0, referral_code TEXT DEFAULT '', balance_cents INTEGER NOT NULL DEFAULT 0, pending_cents INTEGER NOT NULL DEFAULT 0, total_earned_cents INTEGER NOT NULL DEFAULT 0, bonus_total_cents INTEGER NOT NULL DEFAULT 0, created_at INTEGER, last_login_at INTEGER DEFAULT 0)");
   odb.exec("CREATE TABLE missions(id INTEGER PRIMARY KEY AUTOINCREMENT, provider_id INTEGER, category_id INTEGER, title TEXT, reward_cents INTEGER, points INTEGER, enabled INTEGER DEFAULT 1, external_id TEXT DEFAULT '', created_at INTEGER)");
   const insU = odb.prepare("INSERT INTO users(email,password_hash,name,role,email_verified,created_at,referral_code) VALUES(?,?,?,?,1,1000,'DUP12345')");
   insU.run('vieux1@exemple.fr', 'x', 'Vieux1', 'user'); insU.run('vieux2@exemple.fr', 'x', 'Vieux2', 'user');
@@ -1292,7 +1292,7 @@ test('ancienne base avec doublons : le démarrage survit aux index uniques (prod
   try {
     let r = await req(base, '/api/public');
     assert.equal(r.status, 200, 'le site démarre malgré les doublons : ' + JSON.stringify(r.body).slice(0, 200));
-    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Neuf', email: 'neuf@exemple.fr', password: 'FortNeufR28!x9', dob: '1995-01-01', accept_terms: true } });
+    r = await req(base, '/api/auth/register', { method: 'POST', body: { name: 'Nouveau', email: 'nouveau@exemple.fr', password: 'FortNeufR28!x9', dob: '1995-01-01', accept_terms: true } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
   } finally { proc.kill(); }
 });
