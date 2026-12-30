@@ -1323,3 +1323,13 @@ test('R33 : zéro mouvement déco, lumière sur l\'or uniquement', async () => {
     assert.ok(!js.includes('gold-dust') && js.includes('pointermove'), 'zéro poussière d\'or dans app.js, tilt doux conservé');
   } finally { proc.kill(); }
 });
+
+test('R34 : barre du haut atteignable (cloche + solde épinglé mobile)', async () => {
+  const { proc, base } = await startServer(3227);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(css.includes('R34') && css.includes('top-notif-btn') && css.includes('safe-area-inset-top') && css.includes('right:78px'), 'cloche, zone sûre et solde épinglé en haut à droite');
+    assert.ok(js.includes('top-notif-btn') && js.includes('/api/notifications'), 'cloche créée en JS avec compteur');
+  } finally { proc.kill(); }
+});

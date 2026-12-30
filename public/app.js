@@ -1036,3 +1036,27 @@ window.addEventListener('hashchange', route);
     card.style.transform='perspective(900px) rotateX('+((0.5-py)*5).toFixed(2)+'deg) rotateY('+((px-0.5)*6).toFixed(2)+'deg) translateY(-6px) scale(1.02)';
   },{passive:true});
 }catch(e){}})();
+
+/* R34 : cloche notifications dans la barre du haut (compteur non-lus, comme chez Moonetix) */
+(function(){try{
+  function ensureBell(){
+    var old=document.querySelector('.top-notif-btn');
+    if(!localStorage.getItem('tc_token')){if(old)old.remove();return;}
+    if(old)return;
+    var bar=document.querySelector('.topbar');if(!bar)return;
+    var a=document.createElement('a');
+    a.className='top-notif-btn';a.href='#/dashboard';a.setAttribute('aria-label','Notifications');
+    a.innerHTML='\uD83D\uDD14<span class="top-notif-badge"></span>';
+    bar.appendChild(a);
+    if(typeof api==='function'){
+      api('/api/notifications').then(function(r){
+        var items=(r&&r.items)||[];
+        var n=items.filter(function(x){return !x.is_read;}).length;
+        var b=a.querySelector('.top-notif-badge');
+        if(b&&n>0){b.textContent=n;b.style.display='grid';}
+      }).catch(function(){});
+    }
+  }
+  setTimeout(ensureBell,600);
+  window.addEventListener('hashchange',function(){setTimeout(ensureBell,300);});
+}catch(e){}})();

@@ -650,3 +650,22 @@ iframe[data-wall]{height:520px!important;border-radius:12px;background:#0e0c09}
   main{padding-bottom:104px}
   iframe[data-wall]{height:62vh!important}
 }
+
+/* ===== R34 : barre du haut atteignable au doigt (solde + cloche, façon apps connues) =====
+   Sur mobile : la pastille solde (rendue dans la nav) est épinglée en haut à droite,
+   la cloche notifications (JS) est en bout de barre, cibles tactiles >= 44px,
+   zone sûre anti-encoche. Le backdrop-filter de la barre basse est retiré sur mobile
+   (il piégeait le position:fixed de la pastille dans la barre du bas). */
+.top-notif-btn{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;min-height:44px;border-radius:12px;border:1px solid rgba(217,198,156,.45);background:linear-gradient(180deg,#221e17,#151310);font-size:19px;color:#f7f1e3;text-decoration:none;flex:none}
+.top-notif-btn:hover{border-color:rgba(217,198,156,.75);text-decoration:none}
+.top-notif-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:linear-gradient(180deg,#EFE6CC,#B39B5E);color:#241a05;font-size:11px;font-weight:800;display:none;place-items:center;border:1px solid rgba(239,230,204,.8)}
+.topbar{min-height:64px}
+@media (max-width:760px){
+  .topbar{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+  .top-notif-btn{margin-left:auto}
+  .logo{max-width:42vw;min-width:0}
+  .logo-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav#mainnav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  nav#mainnav #nav-auth{display:contents}
+  nav#mainnav .balance-pill{display:inline-flex!important;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:78px;z-index:61;min-height:44px;align-items:center;padding:10px 14px}
+}
