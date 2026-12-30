@@ -1015,3 +1015,39 @@ window.addEventListener('hashchange', route);
  await refreshMe();
  try { await route(); } finally { hideSplash(); }
 })();
+
+/* ===== R32 : poussière d'or flottante + tilt 3D qui suit le curseur ===== */
+(function(){try{
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var box=document.createElement('div');box.className='gold-dust';box.setAttribute('aria-hidden','true');
+  for(var i=0;i<22;i++){
+    var p=document.createElement('i');
+    var s=(3+Math.random()*4).toFixed(1);
+    p.style.left=(Math.random()*100).toFixed(1)+'%';
+    p.style.width=s+'px';p.style.height=s+'px';
+    p.style.animationDuration=(9+Math.random()*11).toFixed(1)+'s';
+    p.style.animationDelay=(-Math.random()*18).toFixed(1)+'s';
+    if(i%3===0)p.className='diamond';
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+}catch(e){}})();
+(function(){try{
+  if(!window.matchMedia('(hover:hover) and (pointer:fine)').matches)return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var last=null;
+  document.addEventListener('pointermove',function(e){
+    var t=e.target;
+    var card=(t&&typeof t.closest==='function')?t.closest('.mission-card'):null;
+    if(last&&card!==last){last.style.transform='';last.style.transition='';last=null;}
+    if(!card)return;
+    last=card;
+    var r=card.getBoundingClientRect();
+    if(!r.width||!r.height)return;
+    var px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height;
+    card.style.setProperty('--mx',(px*100).toFixed(1)+'%');
+    card.style.setProperty('--my',(py*100).toFixed(1)+'%');
+    card.style.transition='transform .12s ease-out';
+    card.style.transform='perspective(900px) rotateX('+((0.5-py)*8).toFixed(2)+'deg) rotateY('+((px-0.5)*10).toFixed(2)+'deg) translateY(-6px) scale(1.02)';
+  },{passive:true});
+}catch(e){}})();

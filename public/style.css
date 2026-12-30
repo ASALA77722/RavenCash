@@ -541,3 +541,69 @@ footer{background:linear-gradient(180deg,rgba(217,198,156,.03),rgba(0,0,0,.30));
   .mission-card:hover{transform:none}
   .mission-card::after{display:none}
 }
+
+/* ===== R32 : textures + mouvements (inspiré des apps de récompenses connues) =====
+   Grain cinématographique, brossage métal or sur boutons/médailles, grille fine en fond,
+   aurores dorées en dérive lente, poussière d'or flottante (JS), tilt 3D qui suit le curseur. */
+/* Défaut corrigé : focus visible au clavier sur les boutons */
+.btn:focus-visible,a:focus-visible{outline:2px solid #D9C69C;outline-offset:2px}
+.reward{display:inline-block}
+/* Grille fine dorée derrière les halos de R30 (fond texturé, toujours animé par drift) */
+body::before{background-image:
+  linear-gradient(rgba(217,198,156,.045) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(217,198,156,.045) 1px,transparent 1px),
+  radial-gradient(820px 420px at 18% -60px, rgba(197,162,77,.16), transparent 62%),
+  radial-gradient(720px 460px at 86% 8%, rgba(147,120,63,.12), transparent 60%),
+  radial-gradient(700px 540px at 50% 112%, rgba(168,145,95,.10), transparent 62%);
+  background-size:44px 44px,44px 44px,auto,auto,auto}
+/* Aurores dorées en mouvement lent */
+main::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(620px 420px at 18% 12%, rgba(179,155,94,.10), transparent 60%),
+    radial-gradient(720px 520px at 85% 72%, rgba(147,120,63,.09), transparent 60%);
+  animation:auroraMove 22s ease-in-out infinite alternate}
+@keyframes auroraMove{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+/* Grain cinématographique sur les cartes */
+.card{position:relative}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* Brossage métal sur l'or (boutons + médailles) */
+.btn,.btn.gold{background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 2px,transparent 2px 5px),linear-gradient(180deg,#EFE6CC 0%,#D9C69C 40%,#B39B5E 72%,#8f7640 100%)}
+.btn:hover{background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 2px,transparent 2px 5px),linear-gradient(180deg,#F4EDD8,#E7D9B4 45%,#C3A869 78%,#9c8450)}
+.reward{background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.10) 0 2px,transparent 2px 5px),linear-gradient(135deg,#EFE6CC,#B39B5E 60%,#93783F)}
+/* Points scintillants derrière le héros */
+.hero::before{content:"";position:absolute;inset:-30px -10px;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(217,198,156,.35) 1.2px,transparent 1.8px);background-size:24px 24px;
+  -webkit-mask-image:radial-gradient(closest-side,black,transparent);mask-image:radial-gradient(closest-side,black,transparent)}
+/* Podium : léger flottement du 1er + soulèvement au survol */
+.pod{transition:transform .3s ease}
+.pod:hover{transform:translateY(-4px)}
+.pod.first{animation:pulseGlow 2.6s ease-in-out infinite,floatPod 3.2s ease-in-out infinite}
+@keyframes floatPod{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+/* Poussière d'or flottante (générée en JS, désactivée si prefers-reduced-motion) */
+.gold-dust{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.gold-dust i{position:absolute;bottom:-12px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,#EFE6CC,#B39B5E);box-shadow:0 0 8px rgba(217,198,156,.75);
+  animation:floatUp linear infinite}
+.gold-dust i.diamond{border-radius:2px;animation-name:floatUpDiamond}
+@keyframes floatUp{
+  0%{transform:translate3d(0,0,0) scale(.6);opacity:0}
+  12%{opacity:.9}
+  85%{opacity:.7}
+  100%{transform:translate3d(26px,-108vh,0) scale(1);opacity:0}}
+@keyframes floatUpDiamond{
+  0%{transform:translate3d(0,0,0) rotate(45deg) scale(.6);opacity:0}
+  12%{opacity:.9}
+  85%{opacity:.7}
+  100%{transform:translate3d(-22px,-108vh,0) rotate(225deg) scale(1);opacity:0}}
+/* Reflet qui suit le curseur sur les cartes missions (variables --mx/--my posées en JS) */
+.mission-card::after{background:radial-gradient(460px circle at var(--mx,50%) var(--my,50%),rgba(239,230,204,.20),transparent 48%);transform:none;opacity:0;transition:opacity .3s ease}
+@media (hover:hover){
+  .mission-card:hover::after{transform:none;opacity:1}
+  .mission-card .reward{transition:transform .3s ease}
+  .mission-card:hover .reward{transform:rotate(-2deg) translateZ(26px)}
+}
+@media (prefers-reduced-motion:reduce){
+  main::before,.pod.first{animation:none!important}
+  .gold-dust{display:none}
+}
