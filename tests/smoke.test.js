@@ -1296,3 +1296,11 @@ test('ancienne base avec doublons : le démarrage survit aux index uniques (prod
     assert.equal(r.status, 201, JSON.stringify(r.body));
   } finally { proc.kill(); }
 });
+
+test('peau R29 : dégradés colorés et tilt 3D servis', async () => {
+  const { proc, base } = await startServer(3224);
+  try {
+    const css = await (await fetch(base + '/style.css')).text();
+    assert.ok(css.includes('R29') && css.includes('rotateX(4deg)') && css.includes('245,197,66') && css.includes('radial-gradient'), 'dégradés dorés et tilt 3D présents dans style.css');
+  } finally { proc.kill(); }
+});
