@@ -6,7 +6,7 @@
 #   Ensuite     : met à jour le code et redémarre (sert aussi pour les mises à jour)
 set -euo pipefail
 
-REPO_URL="https://github.com/ASALA77722/Takecash-2.git"
+REPO_URL="https://github.com/ASALA77722/RavenCash.git"
 REPO_BRANCH="${RAVENBRANCH:-arena/18e6b143-takecash-2}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

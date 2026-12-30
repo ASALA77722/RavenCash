@@ -31,7 +31,7 @@ Serv00 est un hébergement **mutualisé gratuit** (Pologne) : inscription par em
 2. Dans le panneau : **Additional services → Run your own applications → Enabled**.
 3. **Port reservation → Add port** (note le numéro, ex. 12345) : c'est le port local de l'application.
 4. En SSH (`ssh <user>@<hôte-ssh>.serv00.com`) : `devil binexec on`, puis dépose le site :
-   `git clone https://github.com/ASALA77722/Takecash-2.git ravencash` (branche `main`, dépôt public : aucun mot de passe demandé)
+   `git clone https://github.com/ASALA77722/RavenCash.git ravencash` (branche `main`, dépôt public : aucun mot de passe demandé)
 5. Prépare le lanceur (le port réservé + tes secrets, **uniquement sur le serveur**) :
    `cp start-serv00.sh start.sh && chmod 600 start.sh && nano start.sh`
    puis lance-le en arrière-plan : `nohup ./start.sh > ravencash.log 2>&1 &`
@@ -118,7 +118,7 @@ Prérequis : un VPS Ubuntu 24.04, ton domaine créé, et un enregistrement DNS *
 
 ```bash
 # 1) Récupérer le site sur le VPS
-git clone --branch arena/18e6b143-takecash-2 https://github.com/ASALA77722/Takecash-2.git ravencash
+git clone --branch arena/18e6b143-takecash-2 https://github.com/ASALA77722/RavenCash.git ravencash
 cd ravencash
 
 # 2) Installation automatique (Docker + site) — au 1er lancement, le script
@@ -204,7 +204,7 @@ tourner tel quel dans un Worker. C'est corrigé : `wrangler.toml`,
 ### Mise en route (tableau de bord Cloudflare)
 
 1. **Workers & Pages → Create → Workers** (PAS Pages) → **Connect to Git** →
-   sélectionne `ASALA77722/Takecash-2`, branche de production `main`.
+   sélectionne `ASALA77722/RavenCash`, branche de production `main`.
 2. Réglages de build (Settings → Build) : **Build command = vide**,
    **Deploy command = `npx wrangler deploy`** (valeurs par défaut).
 3. Premier déploiement, puis l'URL publique s'affiche
