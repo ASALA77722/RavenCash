@@ -914,6 +914,7 @@ async function route(){
  default: await vHome();
  }
  }catch(e){ if (!e.silent) $('#app').innerHTML = `<div class="alert err">${esc(e.message)} <a href="#/connexion">Se connecter</a></div>`; }
+ finally{ window.dispatchEvent(new CustomEvent('rc:rendered')); }
 }
 const burgerBtn = $('#burger');
 burgerBtn.onclick = ()=>{ const open = $('#mainnav').classList.toggle('open'); burgerBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
@@ -994,13 +995,25 @@ document.addEventListener('click', (e) => {
   void wipe.offsetWidth; // force le rendu avant l'animation
   wipe.classList.add('cover');
   peekRavens();
-  setTimeout(() => {
-    location.hash = target; // change la page sous le cercle plein écran (le hashchange déclenche route())
-    setTimeout(() => {
-      wipe.classList.add('out');
-      setTimeout(() => wipe.remove(), 680);
-    }, 120);
-  }, 680);
+  // R45 : la révélation attend la FIN du rendu de la nouvelle page (rc:rendered
+  // émis par route()) — pendant ce temps le cercle reste fermé, donc on n'aperçoit
+  // jamais l'ancienne page : après l'animation des corbeaux, on apparaît
+  // directement sur la page choisie. Délai minimum 680 ms = temps du cercle.
+  const t0 = Date.now();
+  let finished = false;
+  const onRendered = () => {
+    const wait = Math.max(0, 680 - (Date.now() - t0));
+    setTimeout(finish, wait);
+  };
+  const finish = () => {
+    if (finished) return; finished = true;
+    window.removeEventListener('rc:rendered', onRendered);
+    wipe.classList.add('out');
+    setTimeout(() => wipe.remove(), 680);
+  };
+  window.addEventListener('rc:rendered', onRendered);
+  setTimeout(finish, 2800); // sécurité : ne jamais rester bloqué sur le cercle
+  setTimeout(() => { location.hash = target; }, 650);
 });
 window.addEventListener('hashchange', route);
 (async()=>{

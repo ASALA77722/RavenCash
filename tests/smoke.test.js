@@ -1402,3 +1402,12 @@ test('R44 : menu zoom depuis le burger, pastille solde dans la barre du haut', a
     assert.ok(js.includes('placePill') && js.includes('MutationObserver'), 'pastille déplacée en JS sur mobile, icône synchronisée');
   } finally { proc.kill(); }
 });
+
+test('R45 : révélation synchronisée avec le rendu (plus de flash de l\'ancienne page)', async () => {
+  const { proc, base } = await startServer(3235);
+  try {
+    const js = await (await fetch(base + '/app.js')).text();
+    assert.ok(js.includes("dispatchEvent(new CustomEvent('rc:rendered'))"), 'route() signale la fin du rendu');
+    assert.ok(js.includes("addEventListener('rc:rendered', onRendered)") && js.includes('wipe.remove(), 680') && js.includes('2800'), 'le cercle attend le rendu, avec délai de sécurité');
+  } finally { proc.kill(); }
+});
